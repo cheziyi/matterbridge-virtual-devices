@@ -119,6 +119,13 @@ export function createGroup(settings: Partial<Omit<GroupRow, 'key'>> = {}): Grou
   return { name: '', isNameFixed: false, pauseSwitch: true, ...settings, key: lastKey };
 }
 
+/** Puts names in the order a reader expects: "Lamp 2" before "Lamp 10", capitals or not. */
+const collator = new Intl.Collator(undefined, { numeric: true });
+
+function compareNames(first: Row | GroupRow, second: Row | GroupRow): number {
+  return collator.compare(first.name, second.name);
+}
+
 /**
  * Show the groups and the switches as the plugin has them, and forget every change
  *
@@ -143,6 +150,9 @@ export function showStored(setup: SetupState): void {
       group: view.groups.find(({ name }) => name === group)?.key,
     }),
   );
+  // After the names are checked: of two switches with one name, the plugin takes the first one that is stored.
+  view.groups.sort(compareNames);
+  view.rows.sort(compareNames);
   view.loaded = new Map([...view.groups, ...view.rows].map((row) => [row.key, describe(row)]));
   view.loadedDevices = [...view.groups, ...view.rows].flatMap(getDevices);
 }

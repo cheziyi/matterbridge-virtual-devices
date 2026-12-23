@@ -39,7 +39,7 @@ matterbridge --add matterbridge-virtual-devices
 
 ## Setup page
 
-In the Matterbridge frontend, click the globe in the row of the plugin on the home page. The page lists your switches, one on each line:
+In the Matterbridge frontend, click the globe in the row of the plugin on the home page. The page lists your switches by name, one on each line:
 
 | Setting   | What it does                                                                                                                                   |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |

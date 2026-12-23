@@ -35,7 +35,13 @@ function load(switches: SwitchSettings[], groups: GroupSettings[] = []): void {
 describe('the state of the setup page', () => {
   test('should fix the name of each stored switch, except one that is not valid', () => {
     load([gate, gate, { ...gate, name: '' }, { ...gate, name: 'Door', autoOffAfterInSeconds: 0, sensor: 'motion' }, { ...gate, name: 'Door Sensor' }]);
-    expect(view.rows.map(({ isNameFixed }) => isNameFixed)).toEqual([true, false, false, true, true]);
+    expect(view.rows.map(({ name, isNameFixed }) => [name, isNameFixed])).toEqual([
+      ['', false],
+      ['Door', true],
+      ['Door Sensor', true],
+      ['Gate', true],
+      ['Gate', false],
+    ]);
     expect(hasChanges()).toBe(false);
   });
 
@@ -48,7 +54,7 @@ describe('the state of the setup page', () => {
   test('should tell which field corrects a problem', () => {
     load([
       { ...gate, sensor: 'motion' },
-      { ...gate, name: 'Door' },
+      { ...gate, name: 'House' },
     ]);
     view.rows[1].seconds = 'x';
     view.rows.push(createRow({ name: 'Gate Sensor' }), createRow());
@@ -57,7 +63,7 @@ describe('the state of the setup page', () => {
   });
 
   test('should count the changes, and not one that was undone', () => {
-    load([gate, { ...gate, name: 'Door' }, { ...gate, name: 'Lamp' }]);
+    load([gate, { ...gate, name: 'House' }, { ...gate, name: 'Lamp' }]);
     view.rows[0].seconds = '2,5';
     view.rows[1].sensor = 'motion';
     view.rows[1].sensor = 'none';
@@ -81,7 +87,7 @@ describe('the state of the setup page', () => {
       groups: [{ name: 'Gates', pauseSwitch: false }],
       switches: [
         { ...gate, group: 'Gates' },
-        { ...gate, name: 'Door' },
+        { ...gate, name: 'House' },
       ],
     };
     load(setup.switches, setup.groups);
@@ -115,6 +121,19 @@ describe('the state of the setup page', () => {
     view.groups[0].pauseSwitch = true;
     view.rows[0].sensor = 'contact';
     expect(countChanges().takesDevicesAway).toBe(true);
+  });
+
+  test('should sort what is stored by name, and leave what is added where it is', () => {
+    const names = ['Lamp 10', 'gate', 'Lamp 2', 'Door'];
+    load(
+      names.map((name) => ({ ...gate, name })),
+      ['Lamps', 'Doors'].map((name) => ({ name, pauseSwitch: false })),
+    );
+    expect(view.rows.map(({ name }) => name)).toEqual(['Door', 'gate', 'Lamp 2', 'Lamp 10']);
+    expect(view.groups.map(({ name }) => name)).toEqual(['Doors', 'Lamps']);
+    expect(hasChanges()).toBe(false);
+    view.rows.push(createRow({ name: 'Alarm' }));
+    expect(getShownRows().at(-1)?.name).toBe('Alarm');
   });
 
   test('should find rows by a part of the name, and a name that is free', () => {

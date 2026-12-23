@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - [groups]: Put switches in groups in the setup page. A group can have a pause switch in your Matter apps: while it is on, the switches of the group and their sensors stay as they are, and nothing turns them on or off. The switches you have stay the devices they are.
 
+### Changed
+
+- [setup]: Sort the switches in the setup page by name.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added
