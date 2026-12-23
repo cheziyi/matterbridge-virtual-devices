@@ -12,16 +12,14 @@ Create virtual devices in Apple Home, Google Home, Alexa, Home Assistant and oth
 
 ## Installation
 
-From a clone of this repository, with Matterbridge installed globally:
+In the Matterbridge frontend, type `matterbridge-virtual-devices` in the **Install plugins** field and click **Install**, then restart Matterbridge.
+
+From the command line instead:
 
 ```bash
-npm install
-npm run link
-npm run build
-npm run add
+npm install -g matterbridge-virtual-devices
+matterbridge --add matterbridge-virtual-devices
 ```
-
-Then restart Matterbridge.
 
 ## Switches
 
