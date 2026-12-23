@@ -17,7 +17,7 @@ It is a [Matterbridge](https://matterbridge.io) plugin, similar to homebridge-du
 
 - **Many switches at a glance.** The setup page has one line for each switch, a search, and a way to add a whole list of names at once: see [Setup page](#setup-page).
 - **Switches that turn themselves off.** A momentary switch goes off after the time you set, from 0.1 seconds to a day, so it is ready to trigger your automation again.
-- **Switches that remember.** An ordinary switch stays on until something turns it off, and keeps its state when Matterbridge restarts: use one for a guest or holiday mode.
+- **Switches that remember.** An ordinary switch stays on or off until something changes it, and keeps its state when Matterbridge restarts: use one for a guest or holiday mode.
 - **Sensors that follow a switch.** Add a motion or contact sensor to a switch, for notifications and for automations that start from a sensor: see [Sensors](#sensors).
 - **It is built for restarts.** A sensor matches its switch again as soon as the plugin starts, and a momentary switch that was left on is turned off.
 
@@ -41,12 +41,12 @@ matterbridge --add matterbridge-virtual-devices
 
 In the Matterbridge frontend, click the globe in the row of the plugin on the home page. The page lists your switches by name, one on each line:
 
-| Setting   | What it does                                                                                                                                   |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name      | The name in your Matter apps: at most 32 bytes (32 plain letters), different for each switch                                                   |
-| Turns off | **After** a time, from 0.1 to 86400 seconds: a momentary switch. **Stays on**: an ordinary switch, which stays on until something turns it off |
-| Sensor    | **Motion** or **Contact**: add a sensor that follows the switch, see [Sensors](#sensors)                                                       |
-| Group     | The group the switch is in, once there is one: see [Groups](#groups)                                                                           |
+| Setting          | What it does                                                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Name             | The name in your Matter apps: at most 32 bytes (32 plain letters), different for each switch                                                     |
+| Turns itself off | **After** a time, from 0.1 to 86400 seconds: a momentary switch. **Never**: an ordinary switch, which stays on or off until something changes it |
+| Linked sensor    | **Motion** or **Contact**: add a sensor that follows the switch, see [Sensors](#sensors)                                                         |
+| Group            | The group the switch is in, once there is one: see [Groups](#groups)                                                                             |
 
 **Add several** takes a list of names, one on each line. **Duplicate** adds a switch with the same settings. Nothing changes until you click **Save**, which saves the whole list, and the changes reach your Matter apps when you restart Matterbridge.
 
