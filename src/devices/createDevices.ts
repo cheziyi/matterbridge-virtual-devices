@@ -21,10 +21,10 @@
  * limitations under the License.
  */
 
-import type { DeviceConfigs } from '../config.js';
-import { getSensorName, type SensorType } from '../switchRules.js';
+import { getSensorName, type SensorType, type Setup } from '../switchRules.js';
 import type { EndpointIds } from './endpointIds.js';
 import type { OnOffSource, VirtualDevice } from './virtualDevice.js';
+import { VirtualPauseSwitch } from './virtualPauseSwitch.js';
 import { VirtualSensor } from './virtualSensor.js';
 import { getSwitchSerial, VirtualSwitch } from './virtualSwitch.js';
 
@@ -50,14 +50,17 @@ function createLinkedSensor(source: OnOffSource, config: { name: string; sensor:
 /**
  * Create the virtual devices of a configuration
  *
- * @param {DeviceConfigs} configs The devices, each valid.
+ * @param {Setup} setup The groups and the switches, each valid.
  * @param {number} vendorId The vendor id of the bridge.
  * @param {EndpointIds} ids Gives each endpoint its id.
- * @returns {VirtualDevice[]} The devices, in the order to register them: a sensor before the device it follows, so that it is there when that is turned on.
+ * @returns {VirtualDevice[]} The devices, in the order to register them: the switches that pause a group first, and a sensor before the device it follows, so that each is there when that is turned on.
  */
-export function createDevices(configs: DeviceConfigs, vendorId: number, ids: EndpointIds): VirtualDevice[] {
-  return configs.switches.flatMap((config) => {
-    const virtualSwitch = new VirtualSwitch(config, vendorId, ids);
+export function createDevices(setup: Setup, vendorId: number, ids: EndpointIds): VirtualDevice[] {
+  const pauseSwitches = new Map(setup.groups.filter(({ pauseSwitch }) => pauseSwitch).map(({ name }) => [name, new VirtualPauseSwitch(name, vendorId, ids)]));
+  const switches = setup.switches.flatMap((config) => {
+    const pauseSwitch = config.group === undefined ? undefined : pauseSwitches.get(config.group);
+    const virtualSwitch = new VirtualSwitch(config, vendorId, ids, () => pauseSwitch?.isPaused() === true);
     return [...createLinkedSensor(virtualSwitch, config, getSwitchSerial(config.name), vendorId, ids), virtualSwitch];
   });
+  return [...pauseSwitches.values(), ...switches];
 }

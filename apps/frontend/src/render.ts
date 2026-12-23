@@ -22,6 +22,7 @@
  */
 
 import type { Child } from './dom.js';
+import type { Field } from './state.js';
 
 let page: (() => Child[]) | undefined;
 
@@ -50,13 +51,13 @@ export function render(): void {
 }
 
 /**
- * Go to a field of a switch, with its text selected
+ * Go to a field of a group or a switch, with its text selected
  *
  * @param {number} key The key of its row.
- * @param {'name' | 'seconds' | 'sensor'} [field] The field.
+ * @param {Field} [field] The field.
  * @returns {void}
  */
-export function focusField(key: number, field: 'name' | 'seconds' | 'sensor' = 'name'): void {
+export function focusField(key: number, field: Field = 'name'): void {
   const control = document.getElementById(`${field}-${key}`);
   if (control === null) return;
   control.focus({ preventScroll: true });

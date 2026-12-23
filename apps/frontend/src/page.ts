@@ -22,9 +22,21 @@
  */
 
 import type { SensorType } from '../../../src/switchRules.js';
-import { addSeveral, addSwitch, deleteSwitch, discardChanges, duplicateSwitch, loadSwitches, saveSwitches, showFirstProblem, toggleSeveral } from './actions.js';
+import {
+  addGroup,
+  addSeveral,
+  addSwitch,
+  deleteGroup,
+  deleteSwitch,
+  discardChanges,
+  duplicateSwitch,
+  loadSwitches,
+  saveSwitches,
+  showFirstProblem,
+  toggleSeveral,
+} from './actions.js';
 import { type Child, h } from './dom.js';
-import { countChanges, findProblems, getProblemField, getShownRows, hasChanges, type Row, view } from './state.js';
+import { countChanges, findProblems, getProblemField, getShownRows, type GroupRow, hasChanges, type Row, view } from './state.js';
 
 const sensorNames: Record<SensorType, string> = { none: 'None', motion: 'Motion', contact: 'Contact' };
 
@@ -33,10 +45,10 @@ function button(label: string, onclick: () => void, kind: 'primary' | 'quiet' = 
 }
 
 function changesText(): string {
-  const { added, changed, deleted } = countChanges();
+  const { added, changed, deleted, takesDevicesAway } = countChanges();
   const counts = [added > 0 ? `${added} added` : '', changed > 0 ? `${changed} changed` : '', deleted > 0 ? `${deleted} deleted` : ''];
   const text = `Not saved: ${counts.filter((count) => count !== '').join(', ')}.`;
-  return deleted > 0 ? `${text} A deleted switch leaves your Matter apps, and the automations that use it.` : text;
+  return takesDevicesAway ? `${text} This takes devices out of your Matter apps, and out of the automations that use them.` : text;
 }
 
 /**
@@ -46,24 +58,31 @@ function changesText(): string {
  */
 function refresh(): void {
   const problems = findProblems();
-  for (const row of view.rows) {
+  for (const row of [...view.groups, ...view.rows]) {
     const problem = problems.get(row.key) ?? '';
     const text = document.getElementById(`problem-${row.key}`);
     if (text !== null && text.textContent !== problem) text.textContent = problem;
     const wrongField = problem === '' ? undefined : getProblemField(problem);
-    for (const field of ['name', 'seconds', 'sensor']) document.getElementById(`${field}-${row.key}`)?.setAttribute('aria-invalid', String(field === wrongField));
+    for (const field of ['name', 'seconds', 'sensor', 'pause']) document.getElementById(`${field}-${row.key}`)?.setAttribute('aria-invalid', String(field === wrongField));
+  }
+  for (const { key, name } of view.groups) {
+    for (const option of document.querySelectorAll(`.group option[value="${key}"]`)) option.textContent = groupLabel(name);
   }
   document.getElementById('save-bar')?.replaceWith(saveBar());
 }
 
-function nameField(row: Row): HTMLElement {
+function groupLabel(name: string): string {
+  return name.trim() === '' ? 'New group' : name.trim();
+}
+
+function nameField(row: Row | GroupRow): HTMLElement {
   if (row.isNameFixed) return h('span', { class: 'name fixed' }, row.name);
   return h('input', {
     'type': 'text',
     'id': `name-${row.key}`,
     'class': 'name',
     'value': row.name,
-    'placeholder': 'Name in your Matter apps',
+    'placeholder': 'pauseSwitch' in row ? 'Name of the group' : 'Name in your Matter apps',
     'autocomplete': 'off',
     'disabled': view.isBusy,
     'aria-label': 'Name',
@@ -73,6 +92,61 @@ function nameField(row: Row): HTMLElement {
       refresh();
     },
   });
+}
+
+function groupSelect(row: Row, label: string): HTMLElement {
+  return h(
+    'select',
+    {
+      'class': 'group',
+      'aria-label': `Group of ${label}`,
+      'disabled': view.isBusy,
+      'onchange': (event: Event) => {
+        const { value } = event.target as HTMLSelectElement;
+        row.group = value === '' ? undefined : Number(value);
+        refresh();
+      },
+    },
+    h('option', { value: '', selected: row.group === undefined }, 'None'),
+    ...view.groups.map(({ key, name }) => h('option', { value: String(key), selected: row.group === key }, groupLabel(name))),
+  );
+}
+
+function groupRow(group: GroupRow): HTMLElement {
+  const label = group.name === '' ? 'new group' : group.name;
+  return h(
+    'li',
+    {},
+    h('div', { class: 'name-cell' }, nameField(group), h('p', { id: `problem-${group.key}`, class: 'row-problem problem-text' })),
+    h(
+      'label',
+      { class: 'check' },
+      h('input', {
+        'type': 'checkbox',
+        'id': `pause-${group.key}`,
+        'checked': group.pauseSwitch,
+        'disabled': view.isBusy,
+        'aria-label': `Pause switch of ${label}`,
+        'aria-describedby': `problem-${group.key}`,
+        'onchange': (event: Event) => {
+          group.pauseSwitch = (event.target as HTMLInputElement).checked;
+          refresh();
+        },
+      }),
+      'Pause switch',
+    ),
+    button('Delete', () => deleteGroup(group), 'quiet', { 'aria-label': `Delete the group ${label}` }),
+  );
+}
+
+function groupList(): HTMLElement {
+  return h(
+    'section',
+    { class: 'groups' },
+    h('h2', {}, 'Groups'),
+    h('p', { class: 'help' }, 'A pause switch is one more switch in your Matter apps. While it is on, nothing turns the switches of the group on or off.'),
+    h('ul', {}, ...view.groups.map(groupRow)),
+  );
 }
 
 function switchRow(row: Row): HTMLElement {
@@ -137,6 +211,7 @@ function switchRow(row: Row): HTMLElement {
         ...Object.entries(sensorNames).map(([value, name]) => h('option', { value, selected: row.sensor === value }, name)),
       ),
     ),
+    view.groups.length > 0 ? h('td', {}, groupSelect(row, label)) : null,
     h(
       'td',
       {},
@@ -160,7 +235,12 @@ function switchList(): HTMLElement {
     h(
       'thead',
       {},
-      h('tr', {}, ...['Name', 'Turns off', 'Sensor'].map((name) => h('th', { scope: 'col' }, name)), h('th', { scope: 'col' }, h('span', { class: 'visually-hidden' }, 'Actions'))),
+      h(
+        'tr',
+        {},
+        ...['Name', 'Turns off', 'Sensor', ...(view.groups.length > 0 ? ['Group'] : [])].map((name) => h('th', { scope: 'col' }, name)),
+        h('th', { scope: 'col' }, h('span', { class: 'visually-hidden' }, 'Actions')),
+      ),
     ),
     h('tbody', {}, ...rows.map(switchRow)),
   );
@@ -192,7 +272,7 @@ function severalForm(): HTMLElement {
 
 function saveBar(): HTMLElement {
   const problems = findProblems().size;
-  const problemText = problems === 1 ? '1 switch needs a correction.' : `${problems} switches need a correction.`;
+  const problemText = problems === 1 ? '1 correction needed.' : `${problems} corrections needed.`;
   const isShown = hasChanges() || problems > 0;
   return h(
     'div',
@@ -237,10 +317,12 @@ export function drawPage(): Child[] {
       h(
         'div',
         { class: 'actions' },
+        button('Add a group', addGroup, 'quiet', { id: 'add-group' }),
         button('Add several', () => toggleSeveral(true)),
         button('Add a switch', addSwitch, 'primary'),
       ),
     ),
+    view.groups.length > 0 ? groupList() : null,
     view.isAddingSeveral ? severalForm() : null,
     view.rows.length > 0
       ? h(

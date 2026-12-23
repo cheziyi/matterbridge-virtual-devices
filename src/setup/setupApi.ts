@@ -23,23 +23,21 @@
 
 import { isValidArray, isValidObject } from 'matterbridge/utils';
 
-import { readStoredSwitches } from '../config.js';
-import { findSwitchProblems, type SwitchSettings } from '../switchRules.js';
+import { readStoredSetup } from '../config.js';
+import { findProblems, type Setup } from '../switchRules.js';
 
-/** What the setup page shows of the plugin. */
-export interface SetupState {
-  /** The stored switches, those the plugin leaves out included. */
-  switches: SwitchSettings[];
-  /** Changes whenever the stored switches do: a page that was loaded before cannot save over them. */
+/** The stored groups and switches, those the plugin leaves out included. */
+export interface SetupState extends Setup {
+  /** Changes whenever the stored groups or switches do: a page that was loaded before cannot save over them. */
   revision: string;
-  /** Whether the stored switches reach Matter at the next start of Matterbridge. */
+  /** Whether what is stored reaches Matter at the next start of Matterbridge. */
   needsRestart: boolean;
 }
 
 /** What each request carries back when it worked, by its method and its path. The setup page reads its replies by it. */
 export interface SetupReplies {
-  'GET switches': { state: SetupState };
-  'POST switches': { state: SetupState };
+  'GET setup': { state: SetupState };
+  'POST setup': { state: SetupState };
 }
 
 /** Every reply says whether the request worked, so the page never has to read an HTTP status. */
@@ -48,39 +46,51 @@ export type SetupReply = ({ ok: true } & SetupReplies[keyof SetupReplies]) | { o
 /** The part of the platform the setup page reaches. */
 export interface SetupPlatform {
   getSetupState: () => SetupState;
-  saveSwitches: (switches: SwitchSettings[]) => void;
+  saveSetup: (setup: Setup) => void;
 }
 
 /**
- * Store the switches the setup page sends, all of them or none
+ * Say what is wrong with the first group or switch that is not valid
+ *
+ * @param {Setup} setup The groups and the switches.
+ * @returns {string | undefined} Its place, its name and what is wrong, or undefined when all are valid.
+ */
+function describeFirstProblem(setup: Setup): string | undefined {
+  const problems = findProblems(setup);
+  const describe = (kind: string, list: readonly { name: string }[], found: readonly (string | undefined)[]): string[] =>
+    list.flatMap(({ name }, index) => (found[index] === undefined ? [] : [`${kind} ${index + 1}${name === '' ? '' : ` ("${name}")`}: ${found[index]}`]));
+  return [...describe('Group', setup.groups, problems.groups), ...describe('Switch', setup.switches, problems.switches)][0];
+}
+
+/**
+ * Store the groups and the switches the setup page sends, all of them or none
  *
  * Edge cases:
- *  - the stored switches changed since the page loaded them -> refused
- *  - a switch without a valid name of its own -> refused, with its name and what is wrong
+ *  - what is stored changed since the page loaded it -> refused
+ *  - a group or a switch without a valid name of its own -> refused, with its name and what is wrong
  *  - any other setting that is not valid -> the value the plugin uses for it, as in a configuration edited by hand
  *
  * @param {SetupPlatform} platform The platform.
- * @param {unknown} body The request body: the switches, and the revision they were changed from.
+ * @param {unknown} body The request body: the groups and the switches, and the revision they were changed from.
  * @returns {SetupReply} The reply.
  */
-function saveSwitches(platform: SetupPlatform, body: unknown): SetupReply {
+function saveSetup(platform: SetupPlatform, body: unknown): SetupReply {
   const request: Record<string, unknown> = isValidObject(body) ? { ...body } : {};
-  if (!isValidArray(request.switches)) return { ok: false, error: 'The request has no list of switches' };
+  if (!isValidArray(request.groups) || !isValidArray(request.switches)) return { ok: false, error: 'The request has no lists of groups and switches' };
   if (request.revision !== platform.getSetupState().revision) {
     return { ok: false, error: 'The switches were changed somewhere else since this page was opened. Click Discard to load them, then make your changes again.' };
   }
-  const switches = readStoredSwitches(request.switches);
-  const problems = findSwitchProblems(switches);
-  const index = problems.findIndex((problem) => problem !== undefined);
-  if (index !== -1) return { ok: false, error: `Switch ${index + 1}${switches[index].name === '' ? '' : ` ("${switches[index].name}")`}: ${problems[index]}` };
-  platform.saveSwitches(switches);
+  const setup = readStoredSetup(request);
+  const problem = describeFirstProblem(setup);
+  if (problem !== undefined) return { ok: false, error: problem };
+  platform.saveSetup(setup);
   return { ok: true, state: platform.getSetupState() };
 }
 
 /**
  * Serve one request of the setup page
  *
- * Paths: `GET switches` and `POST switches`.
+ * Paths: `GET setup` and `POST setup`.
  *
  * @param {SetupPlatform} platform The platform.
  * @param {string} method The HTTP method.
@@ -89,7 +99,7 @@ function saveSwitches(platform: SetupPlatform, body: unknown): SetupReply {
  * @returns {SetupReply | undefined} The reply, or undefined for a path that is not served, which Matterbridge answers with 404.
  */
 export function handleSetupRequest(platform: SetupPlatform, method: string, path?: string, body?: unknown): SetupReply | undefined {
-  if (path !== 'switches') return undefined;
+  if (path !== 'setup') return undefined;
   if (method === 'GET') return { ok: true, state: platform.getSetupState() };
-  return method === 'POST' ? saveSwitches(platform, body) : undefined;
+  return method === 'POST' ? saveSetup(platform, body) : undefined;
 }

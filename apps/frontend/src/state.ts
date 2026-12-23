@@ -22,11 +22,19 @@
  */
 
 import type { SetupState } from '../../../src/setup/setupApi.js';
-import { defaultAutoOffInSeconds, findSwitchProblems, type SensorType, type SwitchSettings } from '../../../src/switchRules.js';
+import { defaultAutoOffInSeconds, findProblems as findSetupProblems, type GroupSettings, type SensorType, type Setup, type SwitchSettings } from '../../../src/switchRules.js';
+
+/** One group as it is on the page. */
+export interface GroupRow extends GroupSettings {
+  /** Tells the groups and the switches apart on the page, whatever their names. */
+  key: number;
+  /** Whether the group is stored under its name, which tells its pause switch apart in Matter. */
+  isNameFixed: boolean;
+}
 
 /** One switch as it is on the page. */
 export interface Row {
-  /** Tells the rows apart on the page, whatever their names. */
+  /** Tells the groups and the switches apart on the page, whatever their names. */
   key: number;
   name: string;
   /** Whether the switch is stored under its name, which tells it apart in Matter: another name would be another device. */
@@ -35,20 +43,30 @@ export interface Row {
   /** The time as it was typed. */
   seconds: string;
   sensor: SensorType;
+  /** The key of its group. */
+  group?: number;
 }
 
-/** What is different from the stored switches. */
+/** A field of a group or a switch: with the key of its row, the id of the element. */
+export type Field = 'name' | 'seconds' | 'sensor' | 'pause';
+
+/** What is different from the stored groups and switches. */
 export interface Changes {
   added: number;
   changed: number;
   deleted: number;
+  /** Whether a device leaves Matter: a deleted switch, and a sensor or a pause switch that is not wanted any more. */
+  takesDevicesAway: boolean;
 }
 
 export const view = {
   setup: undefined as SetupState | undefined,
+  groups: [] as GroupRow[],
   rows: [] as Row[],
-  /** The rows as they were loaded, by their keys. */
+  /** The groups and the switches as they were loaded, by their keys. */
   loaded: new Map<number, string>(),
+  /** The devices of those, to tell which ones leave Matter. */
+  loadedDevices: [] as string[],
   filter: '',
   isAddingSeveral: false,
   /** The names typed or pasted so far, one on each line. */
@@ -59,8 +77,14 @@ export const view = {
 
 let lastKey = 0;
 
-function describe(row: Row): string {
-  return JSON.stringify([row.name.trim(), row.autoOff, row.autoOff ? parseSeconds(row.seconds) : 0, row.sensor]);
+function getDevices(row: Row | GroupRow): string[] {
+  if ('pauseSwitch' in row) return row.pauseSwitch ? [`pause ${row.key}`] : [];
+  return row.sensor === 'none' ? [`switch ${row.key}`] : [`switch ${row.key}`, `${row.sensor} ${row.key}`];
+}
+
+function describe(row: Row | GroupRow): string {
+  if ('pauseSwitch' in row) return JSON.stringify([row.name.trim(), row.pauseSwitch]);
+  return JSON.stringify([row.name.trim(), row.autoOff, row.autoOff ? parseSeconds(row.seconds) : 0, row.sensor, row.group]);
 }
 
 /**
@@ -85,21 +109,42 @@ export function createRow(settings: Partial<Omit<Row, 'key'>> = {}): Row {
 }
 
 /**
- * Show the switches as the plugin has them, and forget every change
+ * Create a row for a new group
  *
- * A stored name that is not valid, or that a switch before it has, belongs to no device yet and can still be corrected.
+ * @param {Partial<GroupRow>} [settings] What it has besides a pause switch.
+ * @returns {GroupRow} The row.
+ */
+export function createGroup(settings: Partial<Omit<GroupRow, 'key'>> = {}): GroupRow {
+  lastKey += 1;
+  return { name: '', isNameFixed: false, pauseSwitch: true, ...settings, key: lastKey };
+}
+
+/**
+ * Show the groups and the switches as the plugin has them, and forget every change
+ *
+ * A stored name that is not valid, or that a switch before it has, belongs to nothing yet and can still be corrected.
  *
  * @param {SetupState} setup What the plugin sent.
  * @returns {void}
  */
 export function showStored(setup: SetupState): void {
   view.setup = setup;
-  // Without a time and a sensor, only the name can be wrong.
-  const nameProblems = findSwitchProblems(setup.switches.map((settings) => ({ ...settings, autoOff: false, sensor: 'none' })));
-  view.rows = setup.switches.map(({ autoOffAfterInSeconds, ...settings }, index) =>
-    createRow({ ...settings, isNameFixed: nameProblems[index] === undefined, seconds: String(autoOffAfterInSeconds) }),
+  // Without a time, a sensor and a pause switch, only the name can be wrong.
+  const nameProblems = findSetupProblems({
+    groups: setup.groups.map((group) => ({ ...group, pauseSwitch: false })),
+    switches: setup.switches.map((settings) => ({ ...settings, autoOff: false, sensor: 'none' })),
+  });
+  view.groups = setup.groups.map((group, index) => createGroup({ ...group, isNameFixed: nameProblems.groups[index] === undefined }));
+  view.rows = setup.switches.map(({ autoOffAfterInSeconds, group, ...settings }, index) =>
+    createRow({
+      ...settings,
+      isNameFixed: nameProblems.switches[index] === undefined,
+      seconds: String(autoOffAfterInSeconds),
+      group: view.groups.find(({ name }) => name === group)?.key,
+    }),
   );
-  view.loaded = new Map(view.rows.map((row) => [row.key, describe(row)]));
+  view.loaded = new Map([...view.groups, ...view.rows].map((row) => [row.key, describe(row)]));
+  view.loadedDevices = [...view.groups, ...view.rows].flatMap(getDevices);
 }
 
 /**
@@ -110,50 +155,71 @@ export function showStored(setup: SetupState): void {
  */
 export function toSwitch(row: Row): SwitchSettings {
   const seconds = parseSeconds(row.seconds);
+  const group = view.groups.find(({ key }) => key === row.group);
   return {
     name: row.name.trim(),
     autoOff: row.autoOff,
     autoOffAfterInSeconds: !row.autoOff && Number.isNaN(seconds) ? defaultAutoOffInSeconds : seconds,
     sensor: row.sensor,
+    ...(group === undefined ? {} : { group: group.name.trim() }),
   };
 }
 
 /**
- * Tell what is wrong with the rows, by the plugin's own rules
+ * Read the groups and the switches as the plugin takes them
  *
- * Of two switches with one name, the later one is wrong. Those whose name is fixed go first, so that it is one that can
- * be corrected.
+ * @returns {Setup} The groups and the switches, in their order.
+ */
+export function toSetup(): Setup {
+  return { groups: view.groups.map(({ name, pauseSwitch }) => ({ name: name.trim(), pauseSwitch })), switches: view.rows.map(toSwitch) };
+}
+
+function fixedFirst<R extends Row | GroupRow>(rows: readonly R[]): R[] {
+  return [...rows.filter((row) => row.isNameFixed), ...rows.filter((row) => !row.isNameFixed)];
+}
+
+/**
+ * Tell what is wrong with the groups and the switches, by the plugin's own rules
  *
- * @returns {Map<number, string>} What is wrong with each row that is not valid, by its key.
+ * Of two with one name, the later one is wrong. Those whose name is fixed go first, so that it is one that can be
+ * corrected.
+ *
+ * @returns {Map<number, string>} What is wrong with each that is not valid, by its key.
  */
 export function findProblems(): Map<number, string> {
-  const rows = [...view.rows.filter((row) => row.isNameFixed), ...view.rows.filter((row) => !row.isNameFixed)];
-  const problems = findSwitchProblems(rows.map(toSwitch));
-  return new Map(rows.flatMap((row, index) => (problems[index] === undefined ? [] : [[row.key, problems[index]]])));
+  const groups = fixedFirst(view.groups);
+  const rows = fixedFirst(view.rows);
+  const problems = findSetupProblems({ groups, switches: rows.map(toSwitch) });
+  const found = [...groups.map(({ key }, index) => [key, problems.groups[index]] as const), ...rows.map(({ key }, index) => [key, problems.switches[index]] as const)];
+  return new Map(found.flatMap(([key, problem]) => (problem === undefined ? [] : [[key, problem]])));
 }
 
 /**
  * Tell which field of a row corrects a problem
  *
  * @param {string} problem What is wrong with the row.
- * @returns {'name' | 'seconds' | 'sensor'} The field.
+ * @returns {Field} The field.
  */
-export function getProblemField(problem: string): 'name' | 'seconds' | 'sensor' {
+export function getProblemField(problem: string): Field {
   if (problem.startsWith('Enter a time')) return 'seconds';
+  if (problem.startsWith('Its pause switch')) return 'pause';
   return problem.startsWith('Its sensor') ? 'sensor' : 'name';
 }
 
 /**
- * Count what is different from the stored switches
+ * Count what is different from the stored groups and switches
  *
  * @returns {Changes} The counts.
  */
 export function countChanges(): Changes {
-  const stored = view.rows.filter((row) => view.loaded.has(row.key));
+  const rows = [...view.groups, ...view.rows];
+  const devices = new Set(rows.flatMap(getDevices));
+  const stored = rows.filter((row) => view.loaded.has(row.key));
   return {
-    added: view.rows.length - stored.length,
+    added: rows.length - stored.length,
     changed: stored.filter((row) => view.loaded.get(row.key) !== describe(row)).length,
     deleted: view.loaded.size - stored.length,
+    takesDevicesAway: view.loadedDevices.some((device) => !devices.has(device)),
   };
 }
 

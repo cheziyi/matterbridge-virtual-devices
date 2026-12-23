@@ -27,25 +27,25 @@ import { isValidArray, isValidBoolean, isValidNumber, isValidObject, isValidStri
 import {
   defaultAutoOffInSeconds,
   getByteLength,
+  getPauseSwitchName,
+  type GroupSettings,
   getSensorName,
   maxAutoOffInSeconds,
   maxNameLengthInBytes,
   minAutoOffInSeconds,
   type SensorType,
+  type Setup,
   sensorTypes,
   type SwitchSettings,
 } from './switchRules.js';
 
 /** The configuration of the platform, as Matterbridge stores it. */
 export type VirtualDevicesPlatformConfig = BasePlatformConfig & {
-  /** Each a `SwitchSettings`, or what an edit by hand left there: see `parseDeviceConfigs`. */
+  /** Each a `SwitchSettings`, or what an edit by hand left there: see `parseSetup`. */
   switches?: unknown[];
+  /** Each a `GroupSettings`, likewise. Left out without any. */
+  groups?: unknown[];
 };
-
-/** The virtual devices of a configuration, by kind, each with every setting valid and a name no other one has. */
-export interface DeviceConfigs {
-  switches: SwitchSettings[];
-}
 
 /**
  * Read how long a switch stays on
@@ -118,17 +118,17 @@ function readName(value: unknown): string {
 }
 
 /**
- * Read the name of a device, and claim it
+ * Read the name of a switch or a group, and claim it
  *
  * Edge cases:
- *  - no name, a name longer than 32 bytes or a name another device has -> undefined, with a warning
+ *  - no name, a name longer than 32 bytes or a name another one has -> undefined, with a warning
  *
  * @param {unknown} value The configured value.
- * @param {string} kind What the device is, such as `switch`, for the warnings.
- * @param {number} position The place of the device in its list, from 1, for the warning of a device without a name.
- * @param {Set<string>} names The names of the devices so far, of every kind, which the name is added to.
- * @param {(message: string) => void} warn Reports a device to leave out.
- * @returns {string | undefined} The name, or undefined for a device to leave out.
+ * @param {string} kind What has the name, `switch` or `group`, for the warnings.
+ * @param {number} position Its place in its list, from 1, for the warning of one without a name.
+ * @param {Set<string>} names The names so far, which the name is added to.
+ * @param {(message: string) => void} warn Reports one to leave out.
+ * @returns {string | undefined} The name, or undefined for one to leave out.
  */
 function claimName(value: unknown, kind: string, position: number, names: Set<string>, warn: (message: string) => void): string | undefined {
   const name = readName(value);
@@ -137,7 +137,7 @@ function claimName(value: unknown, kind: string, position: number, names: Set<st
   } else if (getByteLength(name) > maxNameLengthInBytes) {
     warn(`The name of the ${kind} "${name}" is longer than the ${maxNameLengthInBytes} bytes Matter takes: it is left out`);
   } else if (names.has(name)) {
-    warn(`More than one device is named "${name}": only the first one is created`);
+    warn(`More than one ${kind} is named "${name}": only the first one is used`);
   } else {
     names.add(name);
     return name;
@@ -146,28 +146,7 @@ function claimName(value: unknown, kind: string, position: number, names: Set<st
 }
 
 /**
- * Take away each sensor whose name another device has, since Matterbridge does not register two devices of one name
- *
- * @param {SwitchSettings[]} switches The switches.
- * @param {Set<string>} names The names of the devices of every kind, which the names of the sensors are added to.
- * @param {(message: string) => void} warn Reports each sensor taken away.
- * @returns {SwitchSettings[]} The switches, in the same order.
- */
-function withoutSensorNameClashes(switches: SwitchSettings[], names: Set<string>, warn: (message: string) => void): SwitchSettings[] {
-  return switches.map((config) => {
-    if (config.sensor === 'none') return config;
-    const sensorName = getSensorName(config.name);
-    if (names.has(sensorName)) {
-      warn(`The sensor of the switch "${config.name}" would be named "${sensorName}", as another device is: it is left out`);
-      return { ...config, sensor: 'none' };
-    }
-    names.add(sensorName);
-    return config;
-  });
-}
-
-/**
- * Read the entries of the configured list of switches
+ * Read the entries of a configured list
  *
  * @param {unknown} value The configured list.
  * @returns {Record<string, unknown>[]} Each entry, empty for one that is not an object. No entries when there is no list.
@@ -177,64 +156,99 @@ function readEntries(value: unknown): Record<string, unknown>[] {
 }
 
 /**
- * Read the virtual switches from the configuration
+ * Read the settings of a group
  *
  * Edge cases:
- *  - no list -> no switches
- *  - a switch without a valid name of its own -> left out, with a warning: see `claimName`
- *  - a switch that does not say whether it turns itself off -> it does
+ *  - a pause switch left out or not true or false -> none, with a warning when it is there
  *
- * @param {unknown} value The configured list.
- * @param {Set<string>} names The names of the devices so far, which those of the switches are added to.
- * @param {(message: string) => void} warn Reports each switch left out and each value replaced.
- * @returns {SwitchSettings[]} The valid switches, in the configured order.
+ * @param {Record<string, unknown>} entry The configured group.
+ * @param {string} name Its name.
+ * @param {(message: string) => void} [warn] Reports a value that was replaced.
+ * @returns {GroupSettings} The group.
  */
-function parseSwitchConfigs(value: unknown, names: Set<string>, warn: (message: string) => void): SwitchSettings[] {
-  if (value !== undefined && !isValidArray(value)) warn('The switches in the configuration are not a list: no switch is created');
-  const switches: SwitchSettings[] = [];
-  for (const [index, entry] of readEntries(value).entries()) {
-    const name = claimName(entry.name, 'switch', index + 1, names, warn);
-    if (name === undefined) continue;
-    switches.push({
-      name,
-      autoOff: parseAutoOff(entry.autoOff, name, warn),
-      autoOffAfterInSeconds: parseAutoOffTime(entry.autoOffAfterInSeconds, name, warn),
-      sensor: parseSensorType(entry.sensor, name, warn),
-    });
+function readGroup(entry: Record<string, unknown>, name: string, warn?: (message: string) => void): GroupSettings {
+  if (entry.pauseSwitch !== undefined && !isValidBoolean(entry.pauseSwitch)) {
+    warn?.(`The pause switch setting of the group "${name}" is not true or false: the group gets none`);
   }
-  return switches;
+  return { name, pauseSwitch: entry.pauseSwitch === true };
 }
 
 /**
- * Read the stored switches for the setup page, with those the plugin leaves out, so that they can be corrected
+ * Read the settings of a switch
  *
- * @param {unknown} value The configured list.
- * @returns {SwitchSettings[]} The switches, in the configured order. A setting that is not valid has the value the plugin uses for it.
+ * Edge cases:
+ *  - a group that is not there -> no group, with a warning
+ *
+ * @param {Record<string, unknown>} entry The configured switch.
+ * @param {string} name Its name.
+ * @param {readonly GroupSettings[]} groups The groups.
+ * @param {(message: string) => void} [warn] Reports a value that was replaced.
+ * @returns {SwitchSettings} The switch.
  */
-export function readStoredSwitches(value: unknown): SwitchSettings[] {
-  return readEntries(value).map((entry) => {
-    const name = readName(entry.name);
-    return {
-      name,
-      autoOff: parseAutoOff(entry.autoOff, name),
-      autoOffAfterInSeconds: parseAutoOffTime(entry.autoOffAfterInSeconds, name),
-      sensor: parseSensorType(entry.sensor, name),
-    };
+function readSwitch(entry: Record<string, unknown>, name: string, groups: readonly GroupSettings[], warn?: (message: string) => void): SwitchSettings {
+  const settings: SwitchSettings = {
+    name,
+    autoOff: parseAutoOff(entry.autoOff, name, warn),
+    autoOffAfterInSeconds: parseAutoOffTime(entry.autoOffAfterInSeconds, name, warn),
+    sensor: parseSensorType(entry.sensor, name, warn),
+  };
+  if (entry.group === undefined) return settings;
+  const group = readName(entry.group);
+  if (group !== '' && groups.some((other) => other.name === group)) return { ...settings, group };
+  warn?.(`The group of the switch "${name}" is not one of the groups: the switch is in none`);
+  return settings;
+}
+
+/**
+ * Read the stored groups and switches for the setup page, with those the plugin leaves out, so that they can be corrected
+ *
+ * @param {{ groups?: unknown; switches?: unknown }} config The configuration.
+ * @returns {Setup} The groups and the switches, in the configured order. A setting that is not valid has the value the plugin uses for it.
+ */
+export function readStoredSetup(config: { groups?: unknown; switches?: unknown }): Setup {
+  const groups = readEntries(config.groups).map((entry) => readGroup(entry, readName(entry.name)));
+  return { groups, switches: readEntries(config.switches).map((entry) => readSwitch(entry, readName(entry.name), groups)) };
+}
+
+/**
+ * Read the groups and the switches from the configuration
+ *
+ * Every device needs a name of its own. The switches claim theirs first, then the switches that pause the groups and
+ * then the sensors, so that a device the user named goes before one named after another.
+ *
+ * Edge cases:
+ *  - no list -> none of that kind
+ *  - a group or a switch without a valid name of its own -> left out, with a warning: see `claimName`
+ *  - a pause switch or a sensor whose name another device has -> left out, with a warning
+ *
+ * @param {{ groups?: unknown; switches?: unknown }} config The configuration.
+ * @param {(message: string) => void} warn Reports each one left out and each value replaced.
+ * @returns {Setup} The valid groups and switches, in the configured order.
+ */
+export function parseSetup(config: { groups?: unknown; switches?: unknown }, warn: (message: string) => void): Setup {
+  if (config.groups !== undefined && !isValidArray(config.groups)) warn('The groups in the configuration are not a list: there is no group');
+  if (config.switches !== undefined && !isValidArray(config.switches)) warn('The switches in the configuration are not a list: no switch is created');
+  const groupNames = new Set<string>();
+  const groups = readEntries(config.groups).flatMap((entry, index) => {
+    const name = claimName(entry.name, 'group', index + 1, groupNames, warn);
+    return name === undefined ? [] : [readGroup(entry, name, warn)];
   });
-}
-
-/**
- * Read the virtual devices from the configuration
- *
- * Every kind of device shares one set of names. The sensors claim theirs last, so that a device the user named goes
- * before a sensor named after its switch.
- *
- * @param {{ switches?: unknown }} config The configuration, with a list for each kind of device.
- * @param {(message: string) => void} warn Reports each device left out and each value replaced.
- * @returns {DeviceConfigs} The valid devices, in the configured order.
- */
-export function parseDeviceConfigs(config: { switches?: unknown }, warn: (message: string) => void): DeviceConfigs {
-  const names = new Set<string>();
-  const switches = parseSwitchConfigs(config.switches, names, warn);
-  return { switches: withoutSensorNameClashes(switches, names, warn) };
+  const deviceNames = new Set<string>();
+  const switches = readEntries(config.switches).flatMap((entry, index) => {
+    const name = claimName(entry.name, 'switch', index + 1, deviceNames, warn);
+    return name === undefined ? [] : [readSwitch(entry, name, groups, warn)];
+  });
+  const claimLinkedName = (owner: string, name: string): boolean => {
+    const isFree = !deviceNames.has(name);
+    if (!isFree) warn(`The ${owner} would be named "${name}", as another device is: it is left out`);
+    deviceNames.add(name);
+    return isFree;
+  };
+  for (const group of groups) {
+    if (group.pauseSwitch) group.pauseSwitch = claimLinkedName(`pause switch of the group "${group.name}"`, getPauseSwitchName(group.name));
+  }
+  for (const config of switches) {
+    if (config.sensor !== 'none' && !claimLinkedName(`sensor of the switch "${config.name}"`, getSensorName(config.name))) config.sensor = 'none';
+  }
+  return { groups, switches };
 }

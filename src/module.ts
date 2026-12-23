@@ -28,12 +28,12 @@ import { createHash } from 'node:crypto';
 import { MatterbridgeDynamicPlatform, type PlatformConfig, type PlatformMatterbridge } from 'matterbridge';
 import type { AnsiLogger, LogLevel } from 'matterbridge/logger';
 
-import { type DeviceConfigs, parseDeviceConfigs, readStoredSwitches, type VirtualDevicesPlatformConfig } from './config.js';
+import { parseSetup, readStoredSetup, type VirtualDevicesPlatformConfig } from './config.js';
 import { createDevices } from './devices/createDevices.js';
 import { EndpointIds } from './devices/endpointIds.js';
 import type { VirtualDevice } from './devices/virtualDevice.js';
 import { handleSetupRequest, type SetupPlatform, type SetupState } from './setup/setupApi.js';
-import type { SwitchSettings } from './switchRules.js';
+import type { Setup } from './switchRules.js';
 
 /** The key the endpoint ids of the devices are stored under. */
 const endpointIdsKey = 'endpointIds';
@@ -58,10 +58,11 @@ export default function initializePlugin(matterbridge: PlatformMatterbridge, log
 
 /** The platform: it creates a Matter device for each virtual device of the configuration. */
 export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implements SetupPlatform {
-  private readonly deviceConfigs: DeviceConfigs;
+  /** The groups and the switches the running devices were created from. */
+  private readonly setup: Setup;
   private devices: VirtualDevice[] = [];
-  /** The switches as they are stored, which the setup page changes: see `onConfigChanged`. */
-  private storedSwitches: PlatformConfig[string];
+  /** The groups and the switches as they are stored, which the setup page changes: see `onConfigChanged`. */
+  private stored: { groups: PlatformConfig[string]; switches: PlatformConfig[string] };
 
   constructor(matterbridge: PlatformMatterbridge, log: AnsiLogger, config: VirtualDevicesPlatformConfig) {
     // Always call super(matterbridge, log, config)
@@ -75,8 +76,8 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
     }
 
     this.log.info(`Initializing platform ${this.config.name}...`);
-    this.deviceConfigs = parseDeviceConfigs(config, (message) => this.log.warn(message));
-    this.storedSwitches = config.switches;
+    this.setup = parseSetup(config, (message) => this.log.warn(message));
+    this.stored = { groups: config.groups, switches: config.switches };
     this.log.info(`Platform ${this.config.name} initialized successfully`);
   }
 
@@ -86,7 +87,7 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
     await this.ready;
 
     const ids = new EndpointIds(await this.context?.get(endpointIdsKey));
-    this.devices = createDevices(this.deviceConfigs, this.matterbridge.aggregatorVendorId, ids);
+    this.devices = createDevices(this.setup, this.matterbridge.aggregatorVendorId, ids);
     await this.context?.set(endpointIdsKey, ids.toStore());
     if (this.devices.length === 0) this.log.warn('No virtual devices to create: add a switch in the setup page of the plugin');
     for (const device of this.devices) await this.registerDevice(device.endpoint);
@@ -107,18 +108,19 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
   }
 
   /**
-   * Take over a configuration Matterbridge stored, with the switches as they are
+   * Take over a configuration Matterbridge stored, with the groups and the switches as they are
    *
-   * The switches are changed in the setup page alone, and the config editor does not list them. The editor still sends
-   * back the whole configuration it loaded with its page: saved after the setup page changed the switches meanwhile, it
-   * holds those of before, and the switches are stored again. A configuration this plugin stored comes back here too.
+   * They are changed in the setup page alone, and the config editor does not list them. The editor still sends back the
+   * whole configuration it loaded with its page: saved after the setup page changed them meanwhile, it holds those of
+   * before, and they are stored again. A configuration this plugin stored comes back here too.
    *
    * @param {PlatformConfig} config The stored configuration.
-   * @returns {Promise<void>} Resolves when the switches are stored again, or need not be.
+   * @returns {Promise<void>} Resolves when they are stored again, or need not be.
    */
   // oxlint-disable-next-line typescript/require-await
   override async onConfigChanged(config: PlatformConfig): Promise<void> {
-    if (JSON.stringify(config.switches) !== JSON.stringify(this.storedSwitches)) this.storeSwitches(this.storedSwitches);
+    const { groups, switches } = config;
+    if (JSON.stringify({ groups, switches }) !== JSON.stringify(this.stored)) this.store(this.stored);
   }
 
   /**
@@ -136,39 +138,40 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
   }
 
   /**
-   * Describe the stored switches for the setup page
+   * Describe the stored groups and switches for the setup page
    *
-   * @returns {SetupState} The switches, and whether they wait for a restart.
+   * @returns {SetupState} The groups and the switches, and whether they wait for a restart.
    */
   getSetupState(): SetupState {
-    const stored = parseDeviceConfigs({ switches: this.storedSwitches }, (message) => this.log.debug(message));
+    const stored = parseSetup(this.stored, (message) => this.log.debug(message));
     return {
-      switches: readStoredSwitches(this.storedSwitches),
-      revision: createHash('sha256')
-        .update(JSON.stringify(this.storedSwitches ?? []))
-        .digest('hex'),
-      needsRestart: JSON.stringify(stored) !== JSON.stringify(this.deviceConfigs),
+      ...readStoredSetup(this.stored),
+      revision: createHash('sha256').update(JSON.stringify(this.stored)).digest('hex'),
+      needsRestart: JSON.stringify(stored) !== JSON.stringify(this.setup),
     };
   }
 
   /**
-   * Store the switches of the setup page, for the next start of Matterbridge
+   * Store the groups and the switches of the setup page, for the next start of Matterbridge
    *
    * The running devices are left alone: Matter apps take a device that goes and comes back meanwhile for a new one.
    *
-   * @param {SwitchSettings[]} switches All the switches, each valid.
+   * @param {Setup} setup All the groups and the switches, each valid.
    * @returns {void}
    */
-  saveSwitches(switches: SwitchSettings[]): void {
-    this.storeSwitches(switches);
+  saveSetup({ groups, switches }: Setup): void {
+    // Without groups, the configuration stays as it was before there were any.
+    this.store({ groups: groups.length > 0 ? groups : undefined, switches });
     const { needsRestart } = this.getSetupState();
     this.log.notice(`Saved ${switches.length} switches${needsRestart ? ': restart Matterbridge to apply the changes' : ''}`);
     if (needsRestart) this.wssSendRestartRequired();
   }
 
-  private storeSwitches(switches: PlatformConfig[string]): void {
-    this.storedSwitches = switches;
-    this.config.switches = switches;
+  private store(stored: VirtualDevicesPlatform['stored']): void {
+    this.stored = stored;
+    this.config.switches = stored.switches;
+    if (stored.groups === undefined) delete this.config.groups;
+    else this.config.groups = stored.groups;
     this.saveConfig(this.config);
   }
 

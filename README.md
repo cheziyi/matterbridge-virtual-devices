@@ -46,6 +46,7 @@ In the Matterbridge frontend, click the globe in the row of the plugin on the ho
 | Name      | The name in your Matter apps: at most 32 bytes (32 plain letters), different for each switch                                                   |
 | Turns off | **After** a time, from 0.1 to 86400 seconds: a momentary switch. **Stays on**: an ordinary switch, which stays on until something turns it off |
 | Sensor    | **Motion** or **Contact**: add a sensor that follows the switch, see [Sensors](#sensors)                                                       |
+| Group     | The group the switch is in, once there is one: see [Groups](#groups)                                                                           |
 
 **Add several** takes a list of names, one on each line. **Duplicate** adds a switch with the same settings. Nothing changes until you click **Save**, which saves the whole list, and the changes reach your Matter apps when you restart Matterbridge.
 
@@ -62,6 +63,20 @@ A switch can have a sensor that follows it: turn the switch on, and the sensor d
 
 The sensor is a device of its own, named after its switch, such as `Doorbell Sensor`.
 
+### Groups
+
+Click **Add a group** to put switches together, then choose the group on the line of each switch. A switch is in one group at most.
+
+A group with a **Pause switch** adds one more switch to your Matter apps, such as `Doorbells Paused` for the group `Doorbells`. While it is on, the switches of the group are paused:
+
+- They stay on or off, as they are, and so do their sensors. Your apps still show them.
+- Nothing turns them on or off. An app that tries is told that it did not work, and may show an error. Only a Matter scene stored in Matterbridge is reported as done, though it changes nothing.
+- A switch that is on for a time still turns off when its time is over: a momentary switch, or one an app turned on for a while.
+
+Turn the pause switch off, and they work again. Pausing starts no automation of the switches, and lasts through a restart of Matterbridge.
+
+A saved group keeps its name, as a switch does. Deleting a group takes its pause switch out of your Matter apps, and its switches work as before.
+
 ## Configuration
 
 The switches are set up in the setup page alone. The Matterbridge config editor of the plugin has:
@@ -73,13 +88,14 @@ The switches are set up in the setup page alone. The Matterbridge config editor 
 
 ### Configuration file
 
-The setup page stores the switches in `matterbridge-virtual-devices.config.json`, in the `.matterbridge` folder of your home folder. To edit it by hand, stop Matterbridge first.
+The setup page stores the groups and the switches in `matterbridge-virtual-devices.config.json`, in the `.matterbridge` folder of your home folder. To edit it by hand, stop Matterbridge first.
 
 ```json
 {
   "name": "matterbridge-virtual-devices",
   "type": "DynamicPlatform",
-  "switches": [{ "name": "Goodnight" }, { "name": "Doorbell", "autoOffAfterInSeconds": 5, "sensor": "motion" }, { "name": "Guest Mode", "autoOff": false }]
+  "groups": [{ "name": "Doorbells", "pauseSwitch": true }],
+  "switches": [{ "name": "Goodnight" }, { "name": "Doorbell", "autoOffAfterInSeconds": 5, "sensor": "motion", "group": "Doorbells" }, { "name": "Guest Mode", "autoOff": false }]
 }
 ```
 
@@ -89,6 +105,14 @@ The setup page stores the switches in `matterbridge-virtual-devices.config.json`
 | `autoOff`               | `true`  | Whether the switch turns itself off                         |
 | `autoOffAfterInSeconds` | `1`     | How long it stays on, in seconds                            |
 | `sensor`                | `none`  | `none`, `motion` or `contact`                               |
+| `group`                 |         | The name of the group the switch is in                      |
+
+Each entry of `groups`, which can be left out, has:
+
+| Setting       | Default | What it does                                    |
+| ------------- | ------- | ----------------------------------------------- |
+| `name`        |         | The name of the group, different for each group |
+| `pauseSwitch` | `false` | Whether the group has a pause switch in Matter  |
 
 ## Good to know
 
@@ -97,7 +121,8 @@ The setup page stores the switches in `matterbridge-virtual-devices.config.json`
 - **An app can miss a short press.** If a sensor or an automation does not react to a momentary switch, make the switch stay on for longer.
 - **The name is the identity of a switch.** A switch renamed in the configuration file is a new device in your Matter apps.
 - **Changing the kind of sensor makes a new device**, from `motion` to `contact` or back.
-- **A device that comes back can be a new one.** If you take a switch or a sensor out of the configuration and add it back later, it can come back as a new device in your Matter apps.
+- **A power-on setting goes before a pause.** Some apps can set whether a switch is on or off after a restart. That also changes a paused switch, and a pause switch that has it.
+- **A device that comes back can be a new one.** If you take a switch, a sensor or a pause switch out of the configuration and add it back later, it can come back as a new device in your Matter apps.
 
 ## Development
 
@@ -118,7 +143,7 @@ The plugin's source is in [src](./src), and its tests follow the same layout und
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | [module.ts](./src/module.ts)           | The platform: the Matterbridge entry point, which registers the devices and brings them in line at a start |
 | [config.ts](./src/config.ts)           | The configuration: its model and its validation                                                            |
-| [switchRules.ts](./src/switchRules.ts) | What a valid switch is, for the plugin and the setup page                                                  |
+| [switchRules.ts](./src/switchRules.ts) | What a valid switch or group is, for the plugin and the setup page                                         |
 | [setup/](./src/setup)                  | The REST API of the setup page                                                                             |
 | [devices/](./src/devices)              | One file for each kind of device, what they share, and how they are created and linked                     |
 

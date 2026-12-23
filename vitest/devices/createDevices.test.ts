@@ -18,7 +18,7 @@ const doorbell: SwitchSettings = { name: 'Doorbell', autoOff: true, autoOffAfter
  * @returns {unknown[][]} The name, the serial number, the unique id and the product name of each device.
  */
 function getIdentities(config: SwitchSettings): unknown[][] {
-  return createDevices({ switches: [config] }, vendorId, new EndpointIds()).map(({ endpoint }) => [
+  return createDevices({ groups: [], switches: [config] }, vendorId, new EndpointIds()).map(({ endpoint }) => [
     endpoint.deviceName,
     endpoint.serialNumber,
     endpoint.uniqueId,
@@ -41,6 +41,21 @@ describe('createDevices', () => {
     ]);
     expect(getIdentities({ ...doorbell, sensor: 'contact' })).toEqual([
       ['Doorbell Sensor', 'VS-3a3c26151978089e-C', 'c724fda7ff99083dac9d5baebb7c08d1', 'Virtual Contact Sensor'],
+      switchIdentity,
+    ]);
+  });
+
+  test('should create the pause switch of a group before the switches in it, whose identities stay', () => {
+    const setup = {
+      groups: [
+        { name: 'Doorbells', pauseSwitch: true },
+        { name: 'Plain', pauseSwitch: false },
+      ],
+      switches: [{ ...doorbell, group: 'Doorbells' }],
+    };
+    const devices = createDevices(setup, vendorId, new EndpointIds());
+    expect(devices.map(({ endpoint }) => [endpoint.deviceName, endpoint.serialNumber, endpoint.uniqueId, endpoint.productName])).toEqual([
+      ['Doorbells Paused', 'VG-f77f6ede7b76d73e-P', 'ec20886f40c5539097e16bb1d394af42', 'Virtual Pause Switch'],
       switchIdentity,
     ]);
   });

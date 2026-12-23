@@ -1,6 +1,6 @@
 {
   "name": "matterbridge-virtual-devices-frontend",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Setup page of the Matterbridge Virtual Devices plugin",
   "private": true,
   "type": "module",
