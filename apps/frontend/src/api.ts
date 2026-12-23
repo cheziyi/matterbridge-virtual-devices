@@ -21,10 +21,8 @@
  * limitations under the License.
  */
 
-import type { SetupReplies, SetupReply } from '../../../src/setup/setupApi.js';
-
 // The types are the plugin's own, so the page and the plugin cannot drift apart.
-export type { SetupState } from '../../../src/setup/setupApi.js';
+import type { SetupReplies, SetupReply } from '../../../src/setup/setupApi.js';
 
 /** A request the plugin serves, by its method and its path after `api/`. */
 export type Route = keyof SetupReplies;

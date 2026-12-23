@@ -50,16 +50,17 @@ export function render(): void {
 }
 
 /**
- * Go to the name of a switch, or to its time when the name is fixed, with the text selected
+ * Go to a field of a switch, with its text selected
  *
  * @param {number} key The key of its row.
+ * @param {'name' | 'seconds' | 'sensor'} [field] The field.
  * @returns {void}
  */
-export function focusName(key: number): void {
-  const input = document.getElementById(`name-${key}`) ?? document.getElementById(`seconds-${key}`);
-  if (!(input instanceof HTMLInputElement)) return;
-  input.focus({ preventScroll: true });
-  input.select();
+export function focusField(key: number, field: 'name' | 'seconds' | 'sensor' = 'name'): void {
+  const control = document.getElementById(`${field}-${key}`);
+  if (control === null) return;
+  control.focus({ preventScroll: true });
+  if (control instanceof HTMLInputElement) control.select();
   // Not at the edge, where the bars that stay in view would cover it.
-  input.scrollIntoView({ block: 'center' });
+  control.scrollIntoView({ block: 'center' });
 }

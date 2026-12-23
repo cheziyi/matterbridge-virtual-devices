@@ -24,6 +24,9 @@
 /**
  * Take the colours and the font of the Matterbridge page this one is shown in
  *
+ * Matterbridge has a light and a dark theme of its own, whatever the system uses. The colours this page adds to those of
+ * the host follow the theme by the brightness of its background.
+ *
  * Edge cases:
  *  - opened on its own or from another origin -> the page keeps its own colours
  *
@@ -38,6 +41,8 @@ export function adoptHostTheme(): void {
       if (value !== '') document.documentElement.style.setProperty(`--host${name.slice(1)}`, value);
     }
     document.documentElement.style.setProperty('--host-font', host.fontFamily);
+    const [red, green, blue] = (/^rgba?\((\d+), (\d+), (\d+)/.exec(getComputedStyle(document.body).backgroundColor) ?? []).slice(1).map(Number);
+    if (blue !== undefined) document.documentElement.style.colorScheme = 0.299 * red + 0.587 * green + 0.114 * blue < 128 ? 'dark' : 'light';
   } catch {
     // Opened on its own or from another origin: the page keeps its own colours.
   }

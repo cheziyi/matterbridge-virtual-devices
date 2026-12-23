@@ -21,8 +21,8 @@
  * limitations under the License.
  */
 
+import type { SetupState } from '../../../src/setup/setupApi.js';
 import { defaultAutoOffInSeconds, findSwitchProblems, type SensorType, type SwitchSettings } from '../../../src/switchRules.js';
-import type { SetupState } from './api.js';
 
 /** One switch as it is on the page. */
 export interface Row {
@@ -130,6 +130,17 @@ export function findProblems(): Map<number, string> {
   const rows = [...view.rows.filter((row) => row.isNameFixed), ...view.rows.filter((row) => !row.isNameFixed)];
   const problems = findSwitchProblems(rows.map(toSwitch));
   return new Map(rows.flatMap((row, index) => (problems[index] === undefined ? [] : [[row.key, problems[index]]])));
+}
+
+/**
+ * Tell which field of a row corrects a problem
+ *
+ * @param {string} problem What is wrong with the row.
+ * @returns {'name' | 'seconds' | 'sensor'} The field.
+ */
+export function getProblemField(problem: string): 'name' | 'seconds' | 'sensor' {
+  if (problem.startsWith('Enter a time')) return 'seconds';
+  return problem.startsWith('Its sensor') ? 'sensor' : 'name';
 }
 
 /**

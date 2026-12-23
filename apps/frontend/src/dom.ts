@@ -36,7 +36,6 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<s
   for (const [key, value] of Object.entries(props)) {
     if (value === undefined || value === false) continue;
     if (key === 'class') element.className = String(value);
-    else if (key === 'html') element.innerHTML = String(value);
     else if (key.startsWith('on') && typeof value === 'function') element.addEventListener(key.slice(2), value as EventListener);
     else if (key in element) (element as unknown as Record<string, unknown>)[key] = value;
     else element.setAttribute(key, String(value));

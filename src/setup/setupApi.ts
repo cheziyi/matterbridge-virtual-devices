@@ -67,7 +67,7 @@ function saveSwitches(platform: SetupPlatform, body: unknown): SetupReply {
   const request: Record<string, unknown> = isValidObject(body) ? { ...body } : {};
   if (!isValidArray(request.switches)) return { ok: false, error: 'The request has no list of switches' };
   if (request.revision !== platform.getSetupState().revision) {
-    return { ok: false, error: 'The switches were changed somewhere else since this page was opened. Reload the page, then make your changes again.' };
+    return { ok: false, error: 'The switches were changed somewhere else since this page was opened. Click Discard to load them, then make your changes again.' };
   }
   const switches = readStoredSwitches(request.switches);
   const problems = findSwitchProblems(switches);

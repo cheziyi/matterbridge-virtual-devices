@@ -24,7 +24,7 @@
 import type { SensorType } from '../../../src/switchRules.js';
 import { addSeveral, addSwitch, deleteSwitch, discardChanges, duplicateSwitch, loadSwitches, saveSwitches, showFirstProblem, toggleSeveral } from './actions.js';
 import { type Child, h } from './dom.js';
-import { countChanges, findProblems, getShownRows, hasChanges, type Row, view } from './state.js';
+import { countChanges, findProblems, getProblemField, getShownRows, hasChanges, type Row, view } from './state.js';
 
 const sensorNames: Record<SensorType, string> = { none: 'None', motion: 'Motion', contact: 'Contact' };
 
@@ -50,10 +50,8 @@ function refresh(): void {
     const problem = problems.get(row.key) ?? '';
     const text = document.getElementById(`problem-${row.key}`);
     if (text !== null && text.textContent !== problem) text.textContent = problem;
-    // The time is the only problem that is not about the name.
-    const isTime = problem.startsWith('Enter a time');
-    document.getElementById(`name-${row.key}`)?.setAttribute('aria-invalid', String(problem !== '' && !isTime));
-    document.getElementById(`seconds-${row.key}`)?.setAttribute('aria-invalid', String(isTime));
+    const wrongField = problem === '' ? undefined : getProblemField(problem);
+    for (const field of ['name', 'seconds', 'sensor']) document.getElementById(`${field}-${row.key}`)?.setAttribute('aria-invalid', String(field === wrongField));
   }
   document.getElementById('save-bar')?.replaceWith(saveBar());
 }
@@ -127,7 +125,9 @@ function switchRow(row: Row): HTMLElement {
       h(
         'select',
         {
+          'id': `sensor-${row.key}`,
           'aria-label': `Sensor of ${label}`,
+          'aria-describedby': `problem-${row.key}`,
           'disabled': view.isBusy,
           'onchange': (event: Event) => {
             row.sensor = (event.target as HTMLSelectElement).value as SensorType;
@@ -144,7 +144,7 @@ function switchRow(row: Row): HTMLElement {
         'span',
         { class: 'row-actions' },
         button('Duplicate', () => duplicateSwitch(row), 'quiet', { 'aria-label': `Duplicate ${label}` }),
-        button('Delete', () => deleteSwitch(row), 'quiet', { 'aria-label': `Delete ${label}` }),
+        button('Delete', () => deleteSwitch(row), 'quiet', { 'id': `delete-${row.key}`, 'aria-label': `Delete ${label}` }),
       ),
     ),
   );
@@ -173,6 +173,8 @@ function severalForm(): HTMLElement {
     h('label', { for: 'several' }, 'Names, one on each line'),
     h('textarea', {
       id: 'several',
+      value: view.several,
+      disabled: view.isBusy,
       placeholder: 'Goodnight\nMovie Time\nGuest Mode',
       oninput: (event: Event) => {
         view.several = (event.target as HTMLTextAreaElement).value;
@@ -205,7 +207,7 @@ function saveBar(): HTMLElement {
       'div',
       { class: 'actions' },
       problems > 0 ? button('Show', showFirstProblem) : null,
-      hasChanges() ? button('Discard', discardChanges) : null,
+      hasChanges() ? button('Discard', () => void discardChanges()) : null,
       button(view.isBusy ? 'Saving…' : 'Save', () => void saveSwitches(), 'primary', { disabled: view.isBusy || problems > 0 || !hasChanges() }),
     ),
   );
@@ -217,11 +219,14 @@ function saveBar(): HTMLElement {
  * @returns {Child[]} The contents of the page.
  */
 export function drawPage(): Child[] {
-  const error = view.error === '' ? null : h('p', { class: 'notice problem', role: 'alert' }, view.error);
+  const error = view.error === '' ? null : h('p', { id: 'outcome', class: 'notice problem', role: 'alert', tabindex: '-1' }, view.error);
   if (view.setup === undefined) {
     const loading = h('p', { class: 'notice', role: 'status' }, h('span', { class: 'spinner' }), 'Loading…');
     return [h('h1', {}, 'Virtual switches'), view.isBusy ? loading : error, view.isBusy ? null : button('Try again', () => void loadSwitches(), 'primary')];
   }
+  const restart = view.setup.needsRestart
+    ? h('p', { id: 'outcome', class: 'notice', role: 'status', tabindex: '-1' }, 'Saved. Restart Matterbridge to bring the changes to your Matter apps.')
+    : null;
   // What is wrong is filled in once the rows are on the page.
   queueMicrotask(refresh);
   return [
@@ -236,8 +241,6 @@ export function drawPage(): Child[] {
         button('Add a switch', addSwitch, 'primary'),
       ),
     ),
-    error,
-    view.setup.needsRestart ? h('p', { class: 'notice', role: 'status' }, 'Saved. Restart Matterbridge to bring the changes to your Matter apps.') : null,
     view.isAddingSeveral ? severalForm() : null,
     view.rows.length > 0
       ? h(
@@ -259,6 +262,6 @@ export function drawPage(): Child[] {
         )
       : null,
     switchList(),
-    saveBar(),
+    h('footer', {}, error ?? restart, saveBar()),
   ];
 }

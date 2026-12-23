@@ -10,9 +10,7 @@
   --accent: var(--host-primary-color, light-dark(#1976d2, #2196f3));
   --line: color-mix(in srgb, var(--text) 22%, transparent);
   --wash: color-mix(in srgb, var(--text) 6%, transparent);
-  --accent-wash: color-mix(in srgb, var(--accent) 14%, transparent);
   --danger: light-dark(#b3261e, #f2776d);
-  --good: light-dark(#1b7f3b, #57c27a);
   --radius: 6px;
   font-family: var(--host-font, Roboto, 'Helvetica Neue', Arial, sans-serif);
   font-size: 15px;
@@ -47,8 +45,6 @@ header {
 }
 
 h1,
-h2,
-h3,
 p {
   margin: 0;
 }
@@ -93,11 +89,6 @@ h1 {
 
 .button.primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 86%, #000);
-}
-
-.button.danger {
-  border-color: var(--danger);
-  color: var(--danger);
 }
 
 .button:disabled {
@@ -297,17 +288,24 @@ td .button {
   display: none;
 }
 
-/* Stays in view below a long list, for as long as something is not saved. */
-.save-bar {
+/* Stays in view below a long list: what came of a save, and what is not saved. */
+footer {
   position: sticky;
   bottom: 0;
+  background: var(--surface);
+}
+
+footer .notice {
+  margin: 0.5rem 0;
+}
+
+.save-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.6rem 1.5rem;
   padding: 0.75rem 0;
-  background: var(--surface);
   border-top: 1px solid var(--line);
 }
 

@@ -19,7 +19,8 @@ rmSync(build, { recursive: true, force: true });
 mkdirSync(build, { recursive: true });
 // esbuild does not check types, so tsc does first: tsconfig.json has it emit nothing.
 // npm puts node_modules/.bin on the PATH of a script, so tsc resolves from this package or from the plugin's.
-execFileSync('tsc', ['--project', path.join(root, 'tsconfig.json')], { stdio: 'inherit', shell: process.platform === 'win32' });
+// A relative path, as the shell Windows needs would split one with a space in it.
+execFileSync('tsc', ['--project', 'tsconfig.json'], { cwd: root, stdio: 'inherit', shell: process.platform === 'win32' });
 await esbuild.build({
   entryPoints: [path.join(root, 'src', 'app.ts')],
   outfile: path.join(build, 'app.js'),

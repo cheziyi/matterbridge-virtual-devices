@@ -22,8 +22,8 @@
  */
 
 import { api } from './api.js';
-import { focusName, render } from './render.js';
-import { createRow, findProblems, getNextName, type Row, showStored, toSwitch, view } from './state.js';
+import { focusField, render } from './render.js';
+import { createRow, findProblems, getNextName, getProblemField, getShownRows, type Row, showStored, toSwitch, view } from './state.js';
 
 /**
  * Load the stored switches, which drops every change
@@ -54,17 +54,18 @@ export async function saveSwitches(): Promise<void> {
   view.error = reply.ok ? '' : reply.error;
   if (reply.ok) showStored(reply.state);
   render();
+  // The button that was clicked is gone or drawn anew: go to what came of it.
+  document.getElementById('outcome')?.focus({ preventScroll: true });
 }
 
 /**
- * Drop every change that is not saved
+ * Drop every change that is not saved, and load the switches again: they may have changed somewhere else
  *
- * @returns {void}
+ * @returns {Promise<void>} Resolves when they are shown, or the problem is.
  */
-export function discardChanges(): void {
-  view.error = '';
+export async function discardChanges(): Promise<void> {
   if (view.setup !== undefined) showStored(view.setup);
-  render();
+  await loadSwitches();
 }
 
 /**
@@ -77,7 +78,7 @@ export function addSwitch(): void {
   view.rows.push(row);
   view.filter = '';
   render();
-  focusName(row.key);
+  focusField(row.key);
 }
 
 /**
@@ -89,19 +90,25 @@ export function addSwitch(): void {
 export function duplicateSwitch(row: Row): void {
   const copy = createRow({ name: getNextName(row.name), autoOff: row.autoOff, seconds: row.seconds, sensor: row.sensor });
   view.rows.splice(view.rows.indexOf(row) + 1, 0, copy);
+  // The copy has another name, which the search may not find.
+  view.filter = '';
   render();
-  focusName(copy.key);
+  focusField(copy.key);
 }
 
 /**
- * Take a switch out of the list
+ * Take a switch out of the list, and go to the next one
  *
  * @param {Row} row The switch.
  * @returns {void}
  */
 export function deleteSwitch(row: Row): void {
+  const shown = getShownRows();
+  const index = shown.indexOf(row);
+  const next = shown[index + 1] ?? shown[index - 1];
   view.rows = view.rows.filter((other) => other !== row);
   render();
+  document.getElementById(next === undefined ? 'filter' : `delete-${next.key}`)?.focus();
 }
 
 /**
@@ -131,7 +138,7 @@ export function addSeveral(): void {
   view.rows.push(...rows);
   view.filter = '';
   toggleSeveral(false);
-  if (rows.length > 0) focusName(rows[0].key);
+  if (rows.length > 0) focusField(rows[0].key);
 }
 
 /**
@@ -140,9 +147,10 @@ export function addSeveral(): void {
  * @returns {void}
  */
 export function showFirstProblem(): void {
-  const [key] = findProblems().keys();
-  if (key === undefined) return;
+  const [first] = findProblems();
+  if (first === undefined) return;
+  const [key, problem] = first;
   view.filter = '';
   render();
-  focusName(key);
+  focusField(key, getProblemField(problem));
 }

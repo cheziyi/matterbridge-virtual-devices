@@ -32,7 +32,7 @@ describe('handleSetupRequest', () => {
   test.each([
     [undefined, 'The request has no list of switches'],
     [{ revision: 'now' }, 'The request has no list of switches'],
-    [{ revision: 'before', switches: [] }, 'The switches were changed somewhere else since this page was opened. Reload the page, then make your changes again.'],
+    [{ revision: 'before', switches: [] }, 'The switches were changed somewhere else since this page was opened. Click Discard to load them, then make your changes again.'],
     [{ revision: 'now', switches: [{ name: 'Gate' }, {}] }, 'Switch 2: Enter a name'],
     [{ revision: 'now', switches: [{ name: 'Gate' }, { name: 'Gate' }] }, 'Switch 2 ("Gate"): Another switch has this name'],
   ])('should store nothing for %j', (body, error) => {
