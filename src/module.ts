@@ -23,13 +23,17 @@
  * limitations under the License.
  */
 
-import { MatterbridgeDynamicPlatform, type PlatformMatterbridge } from 'matterbridge';
+import { createHash } from 'node:crypto';
+
+import { MatterbridgeDynamicPlatform, type PlatformConfig, type PlatformMatterbridge } from 'matterbridge';
 import type { AnsiLogger, LogLevel } from 'matterbridge/logger';
 
-import { type DeviceConfigs, parseDeviceConfigs, type VirtualDevicesPlatformConfig } from './config.js';
+import { type DeviceConfigs, parseDeviceConfigs, readStoredSwitches, type VirtualDevicesPlatformConfig } from './config.js';
 import { createDevices } from './devices/createDevices.js';
 import { EndpointIds } from './devices/endpointIds.js';
 import type { VirtualDevice } from './devices/virtualDevice.js';
+import { handleSetupRequest, type SetupPlatform, type SetupState } from './setup/setupApi.js';
+import type { SwitchSettings } from './switchRules.js';
 
 /** The key the endpoint ids of the devices are stored under. */
 const endpointIdsKey = 'endpointIds';
@@ -53,9 +57,11 @@ export default function initializePlugin(matterbridge: PlatformMatterbridge, log
 }
 
 /** The platform: it creates a Matter device for each virtual device of the configuration. */
-export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform {
+export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implements SetupPlatform {
   private readonly deviceConfigs: DeviceConfigs;
   private devices: VirtualDevice[] = [];
+  /** The switches as they are stored, which the setup page changes: see `onConfigChanged`. */
+  private storedSwitches: PlatformConfig[string];
 
   constructor(matterbridge: PlatformMatterbridge, log: AnsiLogger, config: VirtualDevicesPlatformConfig) {
     // Always call super(matterbridge, log, config)
@@ -70,6 +76,7 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform {
 
     this.log.info(`Initializing platform ${this.config.name}...`);
     this.deviceConfigs = parseDeviceConfigs(config, (message) => this.log.warn(message));
+    this.storedSwitches = config.switches;
     this.log.info(`Platform ${this.config.name} initialized successfully`);
   }
 
@@ -81,7 +88,7 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform {
     const ids = new EndpointIds(await this.context?.get(endpointIdsKey));
     this.devices = createDevices(this.deviceConfigs, this.matterbridge.aggregatorVendorId, ids);
     await this.context?.set(endpointIdsKey, ids.toStore());
-    if (this.devices.length === 0) this.log.warn('No virtual devices to create: add one in the plugin configuration');
+    if (this.devices.length === 0) this.log.warn('No virtual devices to create: add a switch in the setup page of the plugin');
     for (const device of this.devices) await this.registerDevice(device.endpoint);
     // Before Matter is running: it does not store what a sensor detects, and Matterbridge calls onConfigure half a minute
     // later. Until then the sensor of a switch that is on would detect nothing, and trip again at every restart.
@@ -97,6 +104,72 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform {
     this.log.info(`Configuring platform ${this.config.name}...`);
     for (const device of this.devices) await device.configure?.();
     this.log.info(`Platform ${this.config.name} configured successfully`);
+  }
+
+  /**
+   * Take over a configuration Matterbridge stored, with the switches as they are
+   *
+   * The switches are changed in the setup page alone, and the config editor does not list them. The editor still sends
+   * back the whole configuration it loaded with its page: saved after the setup page changed the switches meanwhile, it
+   * holds those of before, and the switches are stored again. A configuration this plugin stored comes back here too.
+   *
+   * @param {PlatformConfig} config The stored configuration.
+   * @returns {Promise<void>} Resolves when the switches are stored again, or need not be.
+   */
+  // oxlint-disable-next-line typescript/require-await
+  override async onConfigChanged(config: PlatformConfig): Promise<void> {
+    if (JSON.stringify(config.switches) !== JSON.stringify(this.storedSwitches)) this.storeSwitches(this.storedSwitches);
+  }
+
+  /**
+   * Serve the requests of the setup page to `/plugins/<plugin name>/api/<path>`
+   *
+   * @param {string} method The HTTP method.
+   * @param {string} [path] The path after `api/`.
+   * @param {Record<string, unknown>} [_query] The query string parameters, which no request uses.
+   * @param {unknown} [body] The parsed JSON body.
+   * @returns {Promise<unknown>} The JSON reply, or undefined for a path the plugin does not serve.
+   */
+  // oxlint-disable-next-line typescript/require-await
+  override async onFetch(method: string, path?: string, _query?: Record<string, unknown>, body?: unknown): Promise<unknown> {
+    return handleSetupRequest(this, method, path, body);
+  }
+
+  /**
+   * Describe the stored switches for the setup page
+   *
+   * @returns {SetupState} The switches, and whether they wait for a restart.
+   */
+  getSetupState(): SetupState {
+    const stored = parseDeviceConfigs({ switches: this.storedSwitches }, (message) => this.log.debug(message));
+    return {
+      switches: readStoredSwitches(this.storedSwitches),
+      revision: createHash('sha256')
+        .update(JSON.stringify(this.storedSwitches ?? []))
+        .digest('hex'),
+      needsRestart: JSON.stringify(stored) !== JSON.stringify(this.deviceConfigs),
+    };
+  }
+
+  /**
+   * Store the switches of the setup page, for the next start of Matterbridge
+   *
+   * The running devices are left alone: Matter apps take a device that goes and comes back meanwhile for a new one.
+   *
+   * @param {SwitchSettings[]} switches All the switches, each valid.
+   * @returns {void}
+   */
+  saveSwitches(switches: SwitchSettings[]): void {
+    this.storeSwitches(switches);
+    const { needsRestart } = this.getSetupState();
+    this.log.notice(`Saved ${switches.length} switches${needsRestart ? ': restart Matterbridge to apply the changes' : ''}`);
+    if (needsRestart) this.wssSendRestartRequired();
+  }
+
+  private storeSwitches(switches: PlatformConfig[string]): void {
+    this.storedSwitches = switches;
+    this.config.switches = switches;
+    this.saveConfig(this.config);
   }
 
   // oxlint-disable-next-line typescript/require-await

@@ -1,0 +1,59 @@
+/**
+ * @file apps/frontend/src/api.ts
+ * @description What the plugin's API sends and takes, and the call to it: see src/setup/setupApi.ts in the plugin.
+ * @author Calvin Che
+ * @created 2026-12-23
+ * @version 1.0.0
+ * @license Apache-2.0
+ *
+ * Copyright 2026 Calvin Che.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// The types are the plugin's own, so the page and the plugin cannot drift apart.
+import type { SetupReplies, SetupReply } from '../../../src/setup/setupApi.js';
+
+/** A request the plugin serves, by its method and its path after `api/`. */
+export type Route = keyof SetupReplies;
+
+/** The reply to a request, with what the plugin sends back when the request worked. */
+export type Reply<R extends Route> = ({ ok: true } & SetupReplies[R]) | Extract<SetupReply, { ok: false }>;
+
+/**
+ * Call the plugin
+ *
+ * @param {R} route The method and the path, such as `GET switches`.
+ * @param {unknown} [body] The JSON body.
+ * @returns {Promise<Reply<R>>} The reply, with `ok: false` and the reason when the call did not work.
+ */
+export async function api<R extends Route>(route: R, body?: unknown): Promise<Reply<R>> {
+  try {
+    const [method, path] = route.split(' ');
+    const init: RequestInit = { method };
+    if (body !== undefined) {
+      init.headers = { 'Content-Type': 'application/json' };
+      init.body = JSON.stringify(body);
+    }
+    const response = await fetch(new URL(`api/${path}`, document.baseURI), init);
+    if (response.status === 503) return { ok: false, error: 'The plugin is not running. Start it in Matterbridge, then try again.' };
+    if (response.status === 401)
+      return { ok: false, error: 'Matterbridge answers only while its home page is open. Open it in another tab, and sign in if it asks, then try again here.' };
+    if (response.status === 413) return { ok: false, error: 'There are too many switches for Matterbridge to take at once.' };
+    const reply = (await response.json()) as Reply<R> | { error?: string };
+    if ('ok' in reply) return reply;
+    return { ok: false, error: reply.error ?? `The plugin answered with status ${response.status}` };
+  } catch {
+    return { ok: false, error: 'Matterbridge did not answer. Check that it is running, then try again.' };
+  }
+}

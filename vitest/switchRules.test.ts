@@ -1,0 +1,59 @@
+/**
+ * @file vitest/switchRules.test.ts
+ * @description This file contains the tests for the rules of a valid switch.
+ * @author Calvin Che
+ */
+
+import { findSwitchProblems, getSensorName, type SwitchSettings } from '../src/switchRules.js';
+
+/**
+ * Build a switch
+ *
+ * @param {Partial<SwitchSettings>} [settings] The settings to replace.
+ * @returns {SwitchSettings} The switch.
+ */
+function createSettings(settings: Partial<SwitchSettings> = {}): SwitchSettings {
+  return { name: 'Gate', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none', ...settings };
+}
+
+describe('findSwitchProblems', () => {
+  test('should find nothing wrong with valid switches', () => {
+    // The time is not used by a switch that stays on.
+    const switches = [createSettings({ sensor: 'motion' }), createSettings({ name: 'Door', autoOff: false, autoOffAfterInSeconds: Number.NaN })];
+    expect(findSwitchProblems(switches)).toEqual([undefined, undefined]);
+  });
+
+  test('should tell what is wrong with a name', () => {
+    const names = [' ', 'x'.repeat(33), '開'.repeat(11), 'Gate', ' Gate '];
+    expect(findSwitchProblems(names.map((name) => createSettings({ name })))).toEqual([
+      'Enter a name',
+      'The name is 33 characters long: at most 32 fit',
+      'The name is too long: it takes 33 of 32 bytes, as accented letters, emoji and other scripts take 2 to 4 each',
+      undefined,
+      'Another switch has this name',
+    ]);
+  });
+
+  test('should tell what is wrong with a time', () => {
+    const problem = 'Enter a time from 0.1 to 86400 seconds';
+    const times = [Number.NaN, 0, 86_401, 0.1];
+    expect(findSwitchProblems(times.map((autoOffAfterInSeconds, index) => createSettings({ name: `Gate ${index}`, autoOffAfterInSeconds })))).toEqual([
+      problem,
+      problem,
+      problem,
+      undefined,
+    ]);
+  });
+
+  test('should refuse a sensor whose name another device has, and leave a sensor of a switch with a problem alone', () => {
+    const switches = [createSettings({ sensor: 'motion' }), createSettings({ name: 'Gate Sensor' }), createSettings({ sensor: 'contact' })];
+    expect(findSwitchProblems(switches)).toEqual(['Its sensor would be named "Gate Sensor", as another device is', undefined, 'Another switch has this name']);
+  });
+});
+
+describe('getSensorName', () => {
+  test('should add the suffix, and cut a long name to 32 bytes', () => {
+    expect(getSensorName('Doorbell')).toBe('Doorbell Sensor');
+    expect(getSensorName('開'.repeat(10))).toBe(`${'開'.repeat(8)} Sensor`);
+  });
+});

@@ -4,7 +4,7 @@
  * @author Calvin Che
  */
 
-import { getSensorName, parseDeviceConfigs } from '../src/config.js';
+import { parseDeviceConfigs, readStoredSwitches } from '../src/config.js';
 
 describe('parseDeviceConfigs', () => {
   const warn = vi.fn<(message: string) => void>();
@@ -67,9 +67,17 @@ describe('parseDeviceConfigs', () => {
   });
 });
 
-describe('getSensorName', () => {
-  test('should add the suffix, and cut a long name to 32 bytes', () => {
-    expect(getSensorName('Doorbell')).toBe('Doorbell Sensor');
-    expect(getSensorName('開'.repeat(10))).toBe(`${'開'.repeat(8)} Sensor`);
+describe('readStoredSwitches', () => {
+  test('should read every stored switch, with those the plugin leaves out', () => {
+    const settings = { autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
+    const switches = [{ name: 'Gate' }, { name: 'Gate' }, null, { name: 'Lamp', autoOff: 'no', autoOffAfterInSeconds: 0, sensor: 'smoke' }];
+    expect(readStoredSwitches(switches)).toEqual([
+      { ...settings, name: 'Gate' },
+      { ...settings, name: 'Gate' },
+      { ...settings, name: '' },
+      { ...settings, name: 'Lamp', autoOffAfterInSeconds: 0.1 },
+    ]);
+    expect(readStoredSwitches('none')).toEqual([]);
+    expect(readStoredSwitches([{ name: 'Lamp', autoOffAfterInSeconds: 'x' }])[0].autoOffAfterInSeconds).toBe(1);
   });
 });

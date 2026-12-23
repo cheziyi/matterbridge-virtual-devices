@@ -21,7 +21,8 @@
  * limitations under the License.
  */
 
-import { type DeviceConfigs, getSensorName, type SensorType } from '../config.js';
+import type { DeviceConfigs } from '../config.js';
+import { getSensorName, type SensorType } from '../switchRules.js';
 import type { EndpointIds } from './endpointIds.js';
 import type { OnOffSource, VirtualDevice } from './virtualDevice.js';
 import { VirtualSensor } from './virtualSensor.js';

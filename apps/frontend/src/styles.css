@@ -1,0 +1,352 @@
+/*
+ * The setup page is shown inside a Matterbridge dialog, so it wears the host's colours and font: adoptHostTheme()
+ * in theme.ts copies them into the --host-* properties. The values below are what it falls back to on its own.
+ */
+:root {
+  color-scheme: light dark;
+  --surface: var(--host-div-bg-color, light-dark(#ffffff, #1b1d21));
+  --text: var(--host-div-text-color, light-dark(#212121, #c9c9c9));
+  --muted: var(--host-main-label-color, light-dark(#616161, #8f949b));
+  --accent: var(--host-primary-color, light-dark(#1976d2, #2196f3));
+  --line: color-mix(in srgb, var(--text) 22%, transparent);
+  --wash: color-mix(in srgb, var(--text) 6%, transparent);
+  --danger: light-dark(#b3261e, #f2776d);
+  --radius: 6px;
+  font-family: var(--host-font, Roboto, 'Helvetica Neue', Arial, sans-serif);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+}
+
+main {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.5rem 2.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+}
+
+h1,
+p {
+  margin: 0;
+}
+
+h1 {
+  font-size: 1.45rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.meta,
+.help {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.help {
+  max-width: 68ch;
+}
+
+.button {
+  font: inherit;
+  font-weight: 500;
+  padding: 0.45rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--wash);
+}
+
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 86%, #000);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input[type='text'],
+input[type='search'],
+textarea,
+select {
+  font: inherit;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--wash);
+  color: var(--text);
+}
+
+.empty {
+  padding: 1rem;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  max-width: 68ch;
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius);
+  background: var(--wash);
+}
+
+.notice.problem {
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+}
+
+.problem-text {
+  color: var(--danger);
+}
+
+.spinner {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 4s;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+main > .button {
+  align-self: flex-start;
+}
+
+/* Stays in view above a long list. */
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 0.6rem 0;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.toolbar input {
+  flex: 1 1 12rem;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.several {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.several label {
+  font-weight: 500;
+}
+
+.several textarea {
+  min-height: 9rem;
+  resize: vertical;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th {
+  padding: 0 0.5rem 0.4rem 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-align: left;
+}
+
+td {
+  padding: 0.35rem 0.5rem 0.35rem 0;
+  border-top: 1px solid var(--line);
+  vertical-align: top;
+}
+
+td:last-child {
+  padding-right: 0;
+}
+
+td .button {
+  padding: 0.45rem 0.6rem;
+}
+
+.name {
+  width: 100%;
+  min-width: 10rem;
+}
+
+.name.fixed {
+  display: block;
+  padding: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.name-cell {
+  width: 100%;
+}
+
+.off {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.seconds {
+  width: 5rem;
+  text-align: right;
+}
+
+.row-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+/* A list is a little lower than a field of its own accord. */
+td input[type='text'],
+td select,
+td .button {
+  height: 2.5rem;
+}
+
+[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.row-problem {
+  margin-top: 0.25rem;
+  font-size: 0.9rem;
+}
+
+.row-problem:empty {
+  display: none;
+}
+
+/* Stays in view below a long list: what came of a save, and what is not saved. */
+footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+}
+
+footer .notice {
+  margin: 0.5rem 0;
+}
+
+.save-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1.5rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.save-bar .summary {
+  flex: 1 1 16rem;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+/* No room for a table: each switch is a block, with its name over the rest. */
+@media (max-width: 44rem) {
+  main {
+    padding: 1rem 1rem 1.5rem;
+  }
+
+  thead {
+    display: none;
+  }
+
+  table,
+  tbody {
+    display: block;
+  }
+
+  tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--line);
+  }
+
+  td {
+    padding: 0;
+    border: 0;
+  }
+
+  .name-cell {
+    flex: 1 0 100%;
+  }
+}

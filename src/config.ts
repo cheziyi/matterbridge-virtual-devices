@@ -24,66 +24,27 @@
 import type { BasePlatformConfig } from 'matterbridge';
 import { isValidArray, isValidBoolean, isValidNumber, isValidObject, isValidString } from 'matterbridge/utils';
 
-/** The longest device name Matter takes, in bytes of UTF-8. */
-export const maxNameLengthInBytes = 32;
-
-/** How long a switch stays on when its configuration does not say, in seconds. */
-export const defaultAutoOffInSeconds = 1;
-
-/** The shortest time a switch can stay on, in seconds. */
-export const minAutoOffInSeconds = 0.1;
-
-/** The longest time a switch can stay on, in seconds: one day. */
-export const maxAutoOffInSeconds = 86_400;
-
-/** The sensors a switch can have: none, a motion sensor or a contact sensor. */
-export const sensorTypes = ['none', 'motion', 'contact'] as const;
-
-/** The sensor of a switch. */
-export type SensorType = (typeof sensorTypes)[number];
-
-/** What follows the name of a switch in the name of its sensor. */
-const sensorNameSuffix = ' Sensor';
+import {
+  defaultAutoOffInSeconds,
+  getByteLength,
+  getSensorName,
+  maxAutoOffInSeconds,
+  maxNameLengthInBytes,
+  minAutoOffInSeconds,
+  type SensorType,
+  sensorTypes,
+  type SwitchSettings,
+} from './switchRules.js';
 
 /** The configuration of the platform, as Matterbridge stores it. */
 export type VirtualDevicesPlatformConfig = BasePlatformConfig & {
-  /** Each a `SwitchConfig`, or what an edit by hand left there: see `parseDeviceConfigs`. */
+  /** Each a `SwitchSettings`, or what an edit by hand left there: see `parseDeviceConfigs`. */
   switches?: unknown[];
 };
 
-/** A virtual switch, with every setting valid. */
-export interface SwitchConfig {
-  /** The name of the switch, which is also its identity: a switch with a new name is a new device in Matter. */
-  name: string;
-  /** Whether the switch turns itself off after it was turned on. */
-  autoOff: boolean;
-  /** How long the switch stays on, in seconds. Not used without `autoOff`. */
-  autoOffAfterInSeconds: number;
-  /** The sensor that detects something for as long as the switch is on, a device of its own in Matter. */
-  sensor: SensorType;
-}
-
 /** The virtual devices of a configuration, by kind, each with every setting valid and a name no other one has. */
 export interface DeviceConfigs {
-  switches: SwitchConfig[];
-}
-
-/**
- * Get the name of the sensor of a switch
- *
- * Edge cases:
- *  - a result longer than 32 bytes has the name of the switch cut short, never the suffix
- *
- * @param {string} name The name of the switch.
- * @returns {string} The name, such as `Doorbell Sensor`.
- */
-export function getSensorName(name: string): string {
-  let cut = '';
-  for (const character of name) {
-    if (Buffer.byteLength(cut + character + sensorNameSuffix, 'utf8') > maxNameLengthInBytes) break;
-    cut += character;
-  }
-  return cut.trimEnd() + sensorNameSuffix;
+  switches: SwitchSettings[];
 }
 
 /**
@@ -95,17 +56,17 @@ export function getSensorName(name: string): string {
  *
  * @param {unknown} value The configured value, in seconds.
  * @param {string} name The name of the switch, for the warnings.
- * @param {(message: string) => void} warn Reports a value that was replaced.
+ * @param {(message: string) => void} [warn] Reports a value that was replaced.
  * @returns {number} The time in seconds, from 0.1 to 86400.
  */
-function parseAutoOffTime(value: unknown, name: string, warn: (message: string) => void): number {
+function parseAutoOffTime(value: unknown, name: string, warn?: (message: string) => void): number {
   if (value === undefined) return defaultAutoOffInSeconds;
   if (!isValidNumber(value)) {
-    warn(`The auto off time of the switch "${name}" is not a number: using ${defaultAutoOffInSeconds} s`);
+    warn?.(`The auto off time of the switch "${name}" is not a number: using ${defaultAutoOffInSeconds} s`);
     return defaultAutoOffInSeconds;
   }
   const clamped = Math.min(Math.max(value, minAutoOffInSeconds), maxAutoOffInSeconds);
-  if (clamped !== value) warn(`The auto off time of the switch "${name}" is out of range: using ${clamped} s`);
+  if (clamped !== value) warn?.(`The auto off time of the switch "${name}" is out of range: using ${clamped} s`);
   return clamped;
 }
 
@@ -118,12 +79,12 @@ function parseAutoOffTime(value: unknown, name: string, warn: (message: string) 
  *
  * @param {unknown} value The configured value.
  * @param {string} name The name of the switch, for the warning.
- * @param {(message: string) => void} warn Reports a value that was replaced.
+ * @param {(message: string) => void} [warn] Reports a value that was replaced.
  * @returns {boolean} Whether it turns itself off.
  */
-function parseAutoOff(value: unknown, name: string, warn: (message: string) => void): boolean {
+function parseAutoOff(value: unknown, name: string, warn?: (message: string) => void): boolean {
   if (isValidBoolean(value)) return value;
-  if (value !== undefined) warn(`The auto off setting of the switch "${name}" is not true or false: the switch turns itself off`);
+  if (value !== undefined) warn?.(`The auto off setting of the switch "${name}" is not true or false: the switch turns itself off`);
   return true;
 }
 
@@ -136,14 +97,24 @@ function parseAutoOff(value: unknown, name: string, warn: (message: string) => v
  *
  * @param {unknown} value The configured value.
  * @param {string} name The name of the switch, for the warning.
- * @param {(message: string) => void} warn Reports a value that was replaced.
+ * @param {(message: string) => void} [warn] Reports a value that was replaced.
  * @returns {SensorType} The sensor.
  */
-function parseSensorType(value: unknown, name: string, warn: (message: string) => void): SensorType {
+function parseSensorType(value: unknown, name: string, warn?: (message: string) => void): SensorType {
   if (value === undefined) return 'none';
   const sensor = sensorTypes.find((type) => type === value);
-  if (sensor === undefined) warn(`The sensor of the switch "${name}" is not one of ${sensorTypes.join(', ')}: it gets none`);
+  if (sensor === undefined) warn?.(`The sensor of the switch "${name}" is not one of ${sensorTypes.join(', ')}: it gets none`);
   return sensor ?? 'none';
+}
+
+/**
+ * Read a name as it is configured
+ *
+ * @param {unknown} value The configured value.
+ * @returns {string} The name without the spaces around it: empty when there is none.
+ */
+function readName(value: unknown): string {
+  return isValidString(value) ? value.trim() : '';
 }
 
 /**
@@ -160,10 +131,10 @@ function parseSensorType(value: unknown, name: string, warn: (message: string) =
  * @returns {string | undefined} The name, or undefined for a device to leave out.
  */
 function claimName(value: unknown, kind: string, position: number, names: Set<string>, warn: (message: string) => void): string | undefined {
-  const name = isValidString(value) ? value.trim() : '';
+  const name = readName(value);
   if (name === '') {
     warn(`The ${kind} at position ${position} in the configuration has no name: it is left out`);
-  } else if (Buffer.byteLength(name, 'utf8') > maxNameLengthInBytes) {
+  } else if (getByteLength(name) > maxNameLengthInBytes) {
     warn(`The name of the ${kind} "${name}" is longer than the ${maxNameLengthInBytes} bytes Matter takes: it is left out`);
   } else if (names.has(name)) {
     warn(`More than one device is named "${name}": only the first one is created`);
@@ -177,12 +148,12 @@ function claimName(value: unknown, kind: string, position: number, names: Set<st
 /**
  * Take away each sensor whose name another device has, since Matterbridge does not register two devices of one name
  *
- * @param {SwitchConfig[]} switches The switches.
+ * @param {SwitchSettings[]} switches The switches.
  * @param {Set<string>} names The names of the devices of every kind, which the names of the sensors are added to.
  * @param {(message: string) => void} warn Reports each sensor taken away.
- * @returns {SwitchConfig[]} The switches, in the same order.
+ * @returns {SwitchSettings[]} The switches, in the same order.
  */
-function withoutSensorNameClashes(switches: SwitchConfig[], names: Set<string>, warn: (message: string) => void): SwitchConfig[] {
+function withoutSensorNameClashes(switches: SwitchSettings[], names: Set<string>, warn: (message: string) => void): SwitchSettings[] {
   return switches.map((config) => {
     if (config.sensor === 'none') return config;
     const sensorName = getSensorName(config.name);
@@ -196,6 +167,16 @@ function withoutSensorNameClashes(switches: SwitchConfig[], names: Set<string>, 
 }
 
 /**
+ * Read the entries of the configured list of switches
+ *
+ * @param {unknown} value The configured list.
+ * @returns {Record<string, unknown>[]} Each entry, empty for one that is not an object. No entries when there is no list.
+ */
+function readEntries(value: unknown): Record<string, unknown>[] {
+  return isValidArray(value) ? value.map((item) => (isValidObject(item) ? { ...item } : {})) : [];
+}
+
+/**
  * Read the virtual switches from the configuration
  *
  * Edge cases:
@@ -206,17 +187,12 @@ function withoutSensorNameClashes(switches: SwitchConfig[], names: Set<string>, 
  * @param {unknown} value The configured list.
  * @param {Set<string>} names The names of the devices so far, which those of the switches are added to.
  * @param {(message: string) => void} warn Reports each switch left out and each value replaced.
- * @returns {SwitchConfig[]} The valid switches, in the configured order.
+ * @returns {SwitchSettings[]} The valid switches, in the configured order.
  */
-function parseSwitchConfigs(value: unknown, names: Set<string>, warn: (message: string) => void): SwitchConfig[] {
-  if (value === undefined) return [];
-  if (!isValidArray(value)) {
-    warn('The switches in the configuration are not a list: no switch is created');
-    return [];
-  }
-  const switches: SwitchConfig[] = [];
-  for (const [index, item] of value.entries()) {
-    const entry: Record<string, unknown> = isValidObject(item) ? { ...item } : {};
+function parseSwitchConfigs(value: unknown, names: Set<string>, warn: (message: string) => void): SwitchSettings[] {
+  if (value !== undefined && !isValidArray(value)) warn('The switches in the configuration are not a list: no switch is created');
+  const switches: SwitchSettings[] = [];
+  for (const [index, entry] of readEntries(value).entries()) {
     const name = claimName(entry.name, 'switch', index + 1, names, warn);
     if (name === undefined) continue;
     switches.push({
@@ -227,6 +203,24 @@ function parseSwitchConfigs(value: unknown, names: Set<string>, warn: (message: 
     });
   }
   return switches;
+}
+
+/**
+ * Read the stored switches for the setup page, with those the plugin leaves out, so that they can be corrected
+ *
+ * @param {unknown} value The configured list.
+ * @returns {SwitchSettings[]} The switches, in the configured order. A setting that is not valid has the value the plugin uses for it.
+ */
+export function readStoredSwitches(value: unknown): SwitchSettings[] {
+  return readEntries(value).map((entry) => {
+    const name = readName(entry.name);
+    return {
+      name,
+      autoOff: parseAutoOff(entry.autoOff, name),
+      autoOffAfterInSeconds: parseAutoOffTime(entry.autoOffAfterInSeconds, name),
+      sensor: parseSensorType(entry.sensor, name),
+    };
+  });
 }
 
 /**

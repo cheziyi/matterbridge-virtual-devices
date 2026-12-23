@@ -4,20 +4,20 @@
  * @author Calvin Che
  */
 
-import type { SwitchConfig } from '../../src/config.js';
 import { createDevices } from '../../src/devices/createDevices.js';
 import { EndpointIds } from '../../src/devices/endpointIds.js';
+import type { SwitchSettings } from '../../src/switchRules.js';
 
 const vendorId = 0xfff1;
-const doorbell: SwitchConfig = { name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
+const doorbell: SwitchSettings = { name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
 
 /**
  * Describe the devices created for a switch by what a Matter app knows them by
  *
- * @param {SwitchConfig} config The switch.
+ * @param {SwitchSettings} config The switch.
  * @returns {unknown[][]} The name, the serial number, the unique id and the product name of each device.
  */
-function getIdentities(config: SwitchConfig): unknown[][] {
+function getIdentities(config: SwitchSettings): unknown[][] {
   return createDevices({ switches: [config] }, vendorId, new EndpointIds()).map(({ endpoint }) => [
     endpoint.deviceName,
     endpoint.serialNumber,
