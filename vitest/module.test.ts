@@ -1,10 +1,8 @@
 /**
  * @file vitest/module.test.ts
- * @description This file contains the tests for the plugin template.
- * @author Luca Liguori
+ * @description This file contains the tests for the virtual devices platform.
+ * @author Calvin Che
  */
-
-/* oxlint-disable vitest/no-conditional-expect */
 
 /**
  * WARNING!!!
@@ -12,195 +10,294 @@
  * Is not possible for timing reasons to create and destroy a Matter node each test to keep isolation.
  */
 
-import type { PlatformMatterbridge } from 'matterbridge';
+import type { MatterbridgeEndpoint } from 'matterbridge';
 import { LogLevel } from 'matterbridge/logger';
-import type { ActionContext } from 'matterbridge/matter';
-import { OnOff, Thermostat } from 'matterbridge/matter/clusters';
-import {
-  addMatterbridge,
-  createServerNode,
-  createTestEnvironment,
-  destroyTestEnvironment,
-  flushServerNode,
-  getMatterbridge,
-  log,
-  loggerLogSpy,
-  setDebug,
-  setupTest,
-  startServerNode,
-  stopServerNode,
-} from 'matterbridge/test-utils/vitest';
+import { BooleanState, BridgedDeviceBasicInformation, OccupancySensing, OnOff } from 'matterbridge/matter/clusters';
+import { addMatterbridge, createServerNode, createTestEnvironment, getMatterbridge, log, setupTest, startServerNode, stopServerNode } from 'matterbridge/test-utils/vitest';
 
-import initializePlugin, { TemplatePlatform, type TemplatePlatformConfig } from '../src/module.js';
+import { getSwitchSerial } from '../src/devices/virtualSwitch.js';
+import initializePlugin, { VirtualDevicesPlatform, type VirtualDevicesPlatformConfig } from '../src/module.js';
 
-const NAME = 'TemplatePlugin';
-const MATTER_PORT = 6000;
-const MATTER_CREATE_ONLY = true;
+const pluginName = 'matterbridge-virtual-devices';
+const autoOffAfterInSeconds = 0.3;
 
-const mockConfig: TemplatePlatformConfig = {
-  name: 'matterbridge-plugin-template',
-  type: 'DynamicPlatform',
-  version: '1.0.0',
-  whiteList: [],
-  blackList: [],
-  debug: false,
-  unregisterOnShutdown: false,
-};
+/**
+ * Build the platform configuration
+ *
+ * @param {Partial<VirtualDevicesPlatformConfig>} overrides The fields to replace.
+ * @returns {VirtualDevicesPlatformConfig} The configuration.
+ */
+function createConfig(overrides: Partial<VirtualDevicesPlatformConfig> = {}): VirtualDevicesPlatformConfig {
+  return { name: pluginName, type: 'DynamicPlatform', version: '0.1.0', debug: false, unregisterOnShutdown: false, ...overrides };
+}
 
-await setupTest(NAME, false);
+await setupTest('VirtualDevicesPlatform', false);
 
-describe('Matterbridge Plugin Template', () => {
-  let instance: TemplatePlatform;
-  let matterbridge: PlatformMatterbridge;
+describe('VirtualDevicesPlatform', () => {
+  const matterbridge = { ...getMatterbridge(), bridgeMode: 'bridge' as const };
+  let platform: VirtualDevicesPlatform;
+
+  /**
+   * Find the endpoint of a switch
+   *
+   * @param {string} name The name of the switch.
+   * @returns {MatterbridgeEndpoint} The endpoint.
+   */
+  function getSwitch(name: string): MatterbridgeEndpoint {
+    const endpoint = platform.getDevices().find((device) => device.deviceName === name);
+    if (endpoint === undefined) throw new Error(`No switch is named ${name}`);
+    return endpoint;
+  }
+
+  /**
+   * Tell whether a switch is on
+   *
+   * @param {string} name The name of the switch.
+   * @returns {unknown} The on/off attribute.
+   */
+  function isOn(name: string): unknown {
+    return getSwitch(name).getAttribute(OnOff, 'onOff');
+  }
+
+  /**
+   * Tell whether the motion sensor of the momentary switch detects motion
+   *
+   * @returns {boolean | undefined} The occupancy.
+   */
+  function isMotionDetected(): boolean | undefined {
+    return getSwitch('Doorbell Sensor').getAttribute(OccupancySensing, 'occupancy')?.occupied;
+  }
+
+  /**
+   * Tell whether the contact sensor of the ordinary switch is closed
+   *
+   * @returns {unknown} The state of the contact.
+   */
+  function isContactClosed(): unknown {
+    return getSwitch('Guest Mode Sensor').getAttribute(BooleanState, 'stateValue');
+  }
+
+  /**
+   * Wait
+   *
+   * @param {number} timeInMs How long, in milliseconds.
+   * @returns {Promise<void>} Resolves after the wait.
+   */
+  async function wait(timeInMs: number): Promise<void> {
+    await new Promise((resolve) => {
+      setTimeout(resolve, timeInMs);
+    });
+  }
+
+  /**
+   * Wait for longer than the momentary switch stays on
+   *
+   * @returns {Promise<void>} Resolves after the wait.
+   */
+  async function waitPastAutoOff(): Promise<void> {
+    await wait(autoOffAfterInSeconds * 1000 * 2);
+  }
 
   beforeAll(async () => {
     await createTestEnvironment();
-    await createServerNode(MATTER_PORT);
-    if (!MATTER_CREATE_ONLY) await startServerNode();
-    matterbridge = getMatterbridge('bridge');
+    await createServerNode(6300);
+    await startServerNode();
   });
 
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  afterEach(async () => {
-    await setDebug(false);
-  });
-
   afterAll(async () => {
-    if (MATTER_CREATE_ONLY) await flushServerNode();
-    else await stopServerNode();
-    await destroyTestEnvironment();
+    await stopServerNode();
     vi.restoreAllMocks();
   });
 
-  it('should throw an error if matterbridge is not the required version', () => {
-    expect(() => new TemplatePlatform({ ...matterbridge, matterbridgeVersion: '2.0.0' }, log, mockConfig)).toThrow(
-      'This plugin requires Matterbridge version >= "3.11.7". Please update Matterbridge from 2.0.0 to the latest version in the frontend.',
+  test('should throw an error if matterbridge is not the required version', () => {
+    expect(() => new VirtualDevicesPlatform({ ...matterbridge, matterbridgeVersion: '2.0.0' }, log, createConfig())).toThrow(
+      'This plugin requires Matterbridge version >= "3.10.10". Please update Matterbridge from 2.0.0 to the latest version in the frontend.',
     );
   });
 
-  it('should create an instance of the platform', async () => {
-    instance = initializePlugin(matterbridge, log, mockConfig);
-    expect(instance).toBeInstanceOf(TemplatePlatform);
-    addMatterbridge(instance);
-    expect(instance.matterbridge).toBe(matterbridge);
-    expect(instance.log).toBe(log);
-    expect(instance.config).toBe(mockConfig);
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Initializing platform matterbridge-plugin-template...');
+  test('should warn when there is nothing to create', async () => {
+    const empty = initializePlugin(matterbridge, log, createConfig());
+    addMatterbridge(empty);
+    await empty.onStart();
+    expect(log.warn).toHaveBeenCalledWith('No virtual devices to create: add one in the plugin configuration');
+    expect(empty.getDevices()).toHaveLength(0);
+    await empty.onShutdown();
   });
 
-  it('should start with no devices selected', async () => {
-    mockConfig.whiteList = ['No devices'];
-    await instance.onStart('Vitest');
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Starting platform matterbridge-plugin-template with reason: Vitest...');
-    await instance.onStart();
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Starting platform matterbridge-plugin-template with reason: no reason provided...');
-    expect(instance.getDevices()).toHaveLength(0);
+  test('should create a device for each valid switch', async () => {
+    const switches = [
+      { name: 'Doorbell', autoOffAfterInSeconds, sensor: 'motion' },
+      { name: 'Guest Mode', autoOff: false, sensor: 'contact' },
+      {},
+      { name: 'Plain', autoOffAfterInSeconds },
+    ];
+    platform = initializePlugin(matterbridge, log, createConfig({ switches }));
+    expect(log.warn).toHaveBeenCalledWith('The switch at position 3 in the configuration has no name: it is left out');
+    addMatterbridge(platform);
+    await platform.onStart('Vitest');
+    await platform.onConfigure();
+    expect(platform.getDevices()).toHaveLength(5);
+    expect(getSwitch('Doorbell').getAttribute(BridgedDeviceBasicInformation, 'nodeLabel')).toBe('Doorbell');
+    expect(getSwitch('Doorbell').serialNumber).toBe(getSwitchSerial('Doorbell'));
+    expect(isOn('Doorbell')).toBe(false);
+    expect(isOn('Guest Mode')).toBe(false);
   });
 
-  it('should start', async () => {
-    mockConfig.whiteList = [];
-    await instance.onStart('Vitest');
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Starting platform matterbridge-plugin-template with reason: Vitest...');
-    await instance.onStart();
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Starting platform matterbridge-plugin-template with reason: no reason provided...');
-    expect(instance.getDevices()).toHaveLength(2);
+  test('should tell apart names that differ only by a space', () => {
+    expect(getSwitchSerial('Lamp 1')).not.toBe(getSwitchSerial('Lamp1'));
   });
 
-  it('should return the device states from the frontend API', async () => {
-    const notStarted = new TemplatePlatform(matterbridge, log, mockConfig);
-    expect(await notStarted.onFetch('GET', 'devices')).toEqual({});
-    expect(await instance.onFetch('POST', 'devices')).toBeUndefined();
-    expect(await instance.onFetch('GET', 'unknown')).toBeUndefined();
-    // The endpoints are not initialized in the unit test environment, so only the response shape is checked.
-    const states = await instance.onFetch('GET', 'devices');
-    expect(states).toHaveProperty('outlet.onOff');
-    expect(states).toHaveProperty('outlet.onTime');
-    expect(states).toHaveProperty('outlet.offWaitTime');
-    expect(states).toHaveProperty('thermostat');
-    // Only the selected devices are returned: with the thermostat not available, only the outlet is sent
-    const outlet = instance.getDeviceById('outlet1');
-    const getDeviceByIdSpy = vi.spyOn(instance, 'getDeviceById').mockImplementation((id: string) => (id === 'outlet1' ? outlet : undefined));
-    const outletOnly = await instance.onFetch('GET', 'devices');
-    expect(outletOnly).toHaveProperty('outlet');
-    expect(outletOnly).not.toHaveProperty('thermostat');
-    getDeviceByIdSpy.mockRestore();
-    expect(instance.getDeviceById('outlet1')?.configUrl).toBe('./plugins/matterbridge-plugin-template/?device=outlet1');
-    expect(instance.getDeviceById('thermo1')?.configUrl).toBe('./plugins/matterbridge-plugin-template/?device=thermo1');
-    expect(instance.getSelectDevice('SN123456')?.configUrl).toBe('./plugins/matterbridge-plugin-template/?device=outlet1');
-    expect(instance.getSelectDevice('SN654321')?.configUrl).toBe('./plugins/matterbridge-plugin-template/?device=thermo1');
-  });
-
-  it('should call the command subscribe handlers', async () => {
-    for (const device of instance.getDevices()) {
-      if (device.hasClusterServer(OnOff)) {
-        await device.executeCommandHandler('on', {}, 'onOff', { onOff: false, onTime: 0, offWaitTime: 0 } as any, device);
-        await device.executeCommandHandler('off', {}, 'onOff', { onOff: true, onTime: 10, offWaitTime: 20 } as any, device);
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Command on called on cluster onOff with onOff false, onTime 0 and offWaitTime 0');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Command off called on cluster onOff with onOff true, onTime 10 and offWaitTime 20');
-
-        await device.invokeBehaviorCommand(OnOff, 'on');
-        await device.invokeBehaviorCommand(OnOff, 'off');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining('Command on executed on cluster onOff with onOff true, onTime '));
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining('Command off executed on cluster onOff with onOff false, onTime '));
-      }
-      if (device.hasClusterServer(Thermostat)) {
-        await device.executeCommandHandler(
-          'setpointRaiseLower',
-          { mode: Thermostat.SetpointRaiseLowerMode.Both, amount: 10 },
-          'thermostat',
-          { systemMode: Thermostat.SystemMode.Auto, occupiedHeatingSetpoint: 21, occupiedCoolingSetpoint: 25 } as any,
-          device,
-        );
-        expect(loggerLogSpy).toHaveBeenCalledWith(
-          LogLevel.INFO,
-          'Command setpointRaiseLower called on cluster thermostat with systemMode 1, occupiedHeatingSetpoint 21 and occupiedCoolingSetpoint 25',
-        );
-        await device.invokeBehaviorCommand(Thermostat, 'setpointRaiseLower', { mode: Thermostat.SetpointRaiseLowerMode.Both, amount: 10 });
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining('Command setpointRaiseLower executed on cluster thermostat with systemMode '));
-
-        const offlineContext = { fabric: undefined } as ActionContext;
-        device.eventsOf('thermostat').systemMode$Changed?.emit(Thermostat.SystemMode.Off, Thermostat.SystemMode.Auto, offlineContext);
-        device.eventsOf('thermostat').occupiedCoolingSetpoint$Changed?.emit(27, 25, offlineContext);
-        device.eventsOf('thermostat').occupiedHeatingSetpoint$Changed?.emit(19, 21, offlineContext);
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute systemMode changed offline from 1 to 0');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute occupiedCoolingSetpoint changed offline from 25 to 27');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute occupiedHeatingSetpoint changed offline from 21 to 19');
-
-        const onlineContext = { fabric: 1 } as ActionContext;
-        device.eventsOf('thermostat').systemMode$Changed?.emit(Thermostat.SystemMode.Off, Thermostat.SystemMode.Auto, onlineContext);
-        device.eventsOf('thermostat').occupiedCoolingSetpoint$Changed?.emit(27, 25, onlineContext);
-        device.eventsOf('thermostat').occupiedHeatingSetpoint$Changed?.emit(19, 21, onlineContext);
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute systemMode changed online from 1 to 0');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute occupiedCoolingSetpoint changed online from 25 to 27');
-        expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Attribute occupiedHeatingSetpoint changed online from 21 to 19');
-      }
+  test('should turn a momentary switch off by itself every time it is turned on', async () => {
+    for (let press = 0; press < 2; press++) {
+      await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'on');
+      expect(isOn('Doorbell')).toBe(true);
+      await vi.waitFor(() => expect(isOn('Doorbell')).toBe(false), { timeout: 5000 });
     }
   });
 
-  it('should configure', async () => {
-    await instance.onConfigure();
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Configuring platform matterbridge-plugin-template...');
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, expect.stringContaining('Configuring device'));
+  test('should have the sensors follow their switches', async () => {
+    // The switch was just turned off by the test before: its sensor follows within moments.
+    await vi.waitFor(() => expect(isMotionDetected()).toBe(false));
+    await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'on');
+    await vi.waitFor(() => expect(isMotionDetected()).toBe(true));
+    await vi.waitFor(() => expect(isMotionDetected()).toBe(false), { timeout: 5000 });
+
+    expect(isContactClosed()).toBe(true);
+    await getSwitch('Guest Mode').invokeBehaviorCommand(OnOff, 'on');
+    await vi.waitFor(() => expect(isContactClosed()).toBe(false));
+    await getSwitch('Guest Mode').invokeBehaviorCommand(OnOff, 'off');
+    await vi.waitFor(() => expect(isContactClosed()).toBe(true));
   });
 
-  it('should change logger level', async () => {
-    await instance.onChangeLoggerLevel(LogLevel.DEBUG);
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'onChangeLoggerLevel called with: debug');
+  test.each([new Error('Not writable'), 'Not writable'])('should log a sensor that fails to follow its switch, and follow it the next time', async (failure) => {
+    const sensor = getSwitch('Guest Mode Sensor');
+    const errorSpy = vi.spyOn(sensor.log, 'error').mockReturnValue();
+    const setAttribute = vi.spyOn(sensor, 'setAttribute').mockRejectedValueOnce(failure);
+    await getSwitch('Guest Mode').invokeBehaviorCommand(OnOff, 'on');
+    await getSwitch('Guest Mode').invokeBehaviorCommand(OnOff, 'off');
+    await vi.waitFor(() => expect(setAttribute).toHaveBeenCalledTimes(2));
+    expect(errorSpy).toHaveBeenCalledWith('Could not change what it detects: Not writable');
+    expect(isContactClosed()).toBe(true);
+    setAttribute.mockRestore();
+    errorSpy.mockRestore();
   });
 
-  it('should shutdown', async () => {
-    await instance.onShutdown('Vitest');
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Shutting down platform matterbridge-plugin-template with reason: Vitest...');
-    expect(instance.getDevices()).toHaveLength(0);
+  test('should have no sensor, and still turn off by itself, when none is configured', async () => {
+    expect(platform.getDevices().some((device) => device.deviceName === 'Plain Sensor')).toBe(false);
+    await getSwitch('Plain').invokeBehaviorCommand(OnOff, 'on');
+    expect(isOn('Plain')).toBe(true);
+    await vi.waitFor(() => expect(isOn('Plain')).toBe(false), { timeout: 5000 });
+  });
 
-    // Mock the unregisterOnShutdown behavior
-    mockConfig.unregisterOnShutdown = true;
-    await instance.onShutdown();
-    expect(loggerLogSpy).toHaveBeenCalledWith(LogLevel.INFO, 'Shutting down platform matterbridge-plugin-template with reason: no reason provided...');
-    expect(instance.getDevices()).toHaveLength(0);
-    mockConfig.unregisterOnShutdown = false;
+  test('should start the time again when a momentary switch is turned off and on early', async () => {
+    const partOfTime = autoOffAfterInSeconds * 1000 * 0.6;
+    await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'on');
+    await wait(partOfTime);
+    await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'off');
+    expect(isOn('Doorbell')).toBe(false);
+    await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'toggle');
+    await wait(partOfTime);
+    // The time of the first press is over by now, and that of the second is not.
+    expect(isOn('Doorbell')).toBe(true);
+    await vi.waitFor(() => expect(isOn('Doorbell')).toBe(false), { timeout: 5000 });
+  });
+
+  test('should not have the time an app turned the switch on for cut the next press short', async () => {
+    const onWithTimedOff = { onOffControl: { acceptOnlyWhenOn: false }, onTime: autoOffAfterInSeconds * 10 + 3, offWaitTime: 0 };
+    await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'onWithTimedOff', onWithTimedOff);
+    await vi.waitFor(() => expect(isOn('Doorbell')).toBe(false), { timeout: 5000 });
+    expect(getSwitch('Doorbell').getAttribute(OnOff, 'onTime')).toBe(0);
+    await wait(150);
+    await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'on');
+    await wait(autoOffAfterInSeconds * 1000 * 0.8);
+    expect(isOn('Doorbell')).toBe(true);
+    await vi.waitFor(() => expect(isOn('Doorbell')).toBe(false), { timeout: 5000 });
+  });
+
+  test('should leave a switch without auto off on', async () => {
+    await getSwitch('Guest Mode').invokeBehaviorCommand(OnOff, 'on');
+    await waitPastAutoOff();
+    await platform.onConfigure();
+    expect(isOn('Guest Mode')).toBe(true);
+  });
+
+  test('should leave a momentary switch that is counting down to its timer when configured', async () => {
+    await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'on');
+    await platform.onConfigure();
+    expect(isOn('Doorbell')).toBe(true);
+    await vi.waitFor(() => expect(isOn('Doorbell')).toBe(false), { timeout: 5000 });
+  });
+
+  test.each([new Error('Not writable'), 'Not writable'])('should log a failure to turn itself off', async (failure) => {
+    const endpoint = getSwitch('Doorbell');
+    const errorSpy = vi.spyOn(endpoint.log, 'error').mockReturnValue();
+    const setCluster = vi.spyOn(endpoint, 'setCluster').mockRejectedValueOnce(failure);
+    await endpoint.invokeBehaviorCommand(OnOff, 'on');
+    await vi.waitFor(() => expect(errorSpy).toHaveBeenCalledWith('Could not turn itself off: Not writable'), { timeout: 5000 });
+    setCluster.mockRestore();
+    errorSpy.mockRestore();
+    await endpoint.invokeBehaviorCommand(OnOff, 'off');
+  });
+
+  test('should change the logger level of the devices', async () => {
+    await platform.onChangeLoggerLevel(LogLevel.DEBUG);
+    expect(getSwitch('Doorbell').log.logLevel).toBe(LogLevel.DEBUG);
+  });
+
+  test('should restore the state after a restart, and turn off a momentary switch that was left on', async () => {
+    await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'on');
+    await platform.onShutdown('restart');
+    // Closing the server keeps the storage of its endpoints, as a restart of Matterbridge does.
+    await stopServerNode();
+    await createServerNode(6300);
+    await startServerNode();
+
+    platform = initializePlugin(matterbridge, log, { ...platform.config, unregisterOnShutdown: true });
+    addMatterbridge(platform);
+    await platform.onStart('restart');
+    // Right after the start, not half a minute later when Matterbridge configures the platform: the sensors would trip again.
+    expect(isOn('Doorbell')).toBe(false);
+    expect(isOn('Guest Mode')).toBe(true);
+    expect(isContactClosed()).toBe(false);
+    await platform.onConfigure();
+    expect(isOn('Doorbell')).toBe(false);
+    expect(isOn('Guest Mode')).toBe(true);
+    expect(isMotionDetected()).toBe(false);
+    expect(isContactClosed()).toBe(false);
+  });
+
+  test('should give a sensor that comes back after it was taken away a new endpoint id, and leave the others theirs', async () => {
+    const sensorSerial = `${getSwitchSerial('Doorbell')}-M`;
+    const idsOf = (): string[] => platform.getDevices().map((device) => device.id);
+    expect(idsOf()).toContain(sensorSerial);
+
+    for (const sensor of ['none', 'motion']) {
+      await platform.onShutdown('restart');
+      const switches = [{ name: 'Doorbell', autoOffAfterInSeconds, sensor }];
+      platform = initializePlugin(matterbridge, log, createConfig({ switches, unregisterOnShutdown: true }));
+      addMatterbridge(platform);
+      await platform.onStart('restart');
+      await platform.onConfigure();
+    }
+    expect(idsOf()).toEqual([`${sensorSerial}-1`, getSwitchSerial('Doorbell')]);
+  });
+
+  test('should stop the timers when shut down, and start no other one', async () => {
+    const endpoint = getSwitch('Doorbell');
+    const setCluster = vi.spyOn(endpoint, 'setCluster');
+    // The devices stay in Matter until it stops, and still take commands.
+    platform.config.unregisterOnShutdown = false;
+    await endpoint.invokeBehaviorCommand(OnOff, 'on');
+    await platform.onShutdown();
+    expect(platform.getDevices()).toHaveLength(0);
+    await endpoint.invokeBehaviorCommand(OnOff, 'off');
+    await endpoint.invokeBehaviorCommand(OnOff, 'on');
+    await waitPastAutoOff();
+    expect(setCluster).not.toHaveBeenCalled();
+    expect(log.info).toHaveBeenCalledWith(`Shutting down platform ${pluginName} with reason: no reason provided...`);
   });
 });

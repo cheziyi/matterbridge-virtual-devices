@@ -1,0 +1,74 @@
+{
+  "title": "Matterbridge Virtual Devices",
+  "description": "matterbridge-virtual-devices by https://github.com/cheziyi",
+  "type": "object",
+  "properties": {
+    "name": {
+      "title": "Plugin Name",
+      "description": "Plugin name",
+      "type": "string",
+      "readOnly": true,
+      "ui:widget": "hidden"
+    },
+    "type": {
+      "title": "Plugin Type",
+      "description": "Plugin type",
+      "type": "string",
+      "readOnly": true,
+      "ui:widget": "hidden"
+    },
+    "switches": {
+      "title": "Switches",
+      "description": "The virtual switches. Restart Matterbridge after a change.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "title": "Switch",
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "title": "Name",
+            "description": "The name of the switch in your Matter apps, at most 32 characters, different for each switch. Accented letters, emoji and other scripts count as 2 to 4 characters each: a switch whose name is too long is left out. A switch with a new name is a new device.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32
+          },
+          "autoOff": {
+            "title": "Turn Off By Itself",
+            "description": "Turn the switch off by itself after it was turned on. Without it, the switch stays on until something turns it off.",
+            "type": "boolean",
+            "default": true
+          },
+          "autoOffAfterInSeconds": {
+            "title": "Turn Off After",
+            "description": "How long the switch stays on, in seconds (0.1 to 86400).",
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 86400,
+            "default": 1
+          },
+          "sensor": {
+            "title": "Sensor",
+            "description": "Add a sensor that follows the switch, as a device of its own: a motion sensor that detects motion, or a contact sensor that is open, while the switch is on. Use it for notifications, or in apps that start an automation from a sensor and not from a switch.",
+            "type": "string",
+            "enum": ["none", "motion", "contact"],
+            "default": "none"
+          }
+        }
+      }
+    },
+    "debug": {
+      "title": "Enable Debug",
+      "description": "Enable debug mode for the plugin. Only for debugging purposes, not recommended for production use.",
+      "type": "boolean",
+      "default": false
+    },
+    "unregisterOnShutdown": {
+      "title": "Unregister On Shutdown",
+      "description": "Unregister all devices on shutdown. Only for debugging purposes, not recommended for production use.",
+      "type": "boolean",
+      "default": false
+    }
+  }
+}

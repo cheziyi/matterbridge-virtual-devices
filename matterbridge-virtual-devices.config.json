@@ -1,8 +1,7 @@
 {
-  "name": "matterbridge-plugin-template",
+  "name": "matterbridge-virtual-devices",
   "type": "DynamicPlatform",
-  "whiteList": [],
-  "blackList": [],
+  "switches": [],
   "debug": false,
   "unregisterOnShutdown": false
 }
