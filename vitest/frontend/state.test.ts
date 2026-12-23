@@ -62,7 +62,7 @@ describe('the state of the setup page', () => {
     view.rows[1].sensor = 'motion';
     view.rows[1].sensor = 'none';
     view.rows.splice(2, 1, createRow({ name: 'Porch' }));
-    expect(countChanges()).toEqual({ added: 1, changed: 1, deleted: 1 });
+    expect(countChanges()).toEqual({ added: 1, changed: 1, deleted: 1, takesDevicesAway: true });
     expect(toSwitch(view.rows[0])).toEqual({ ...gate, autoOffAfterInSeconds: 2.5 });
   });
 
@@ -95,9 +95,26 @@ describe('the state of the setup page', () => {
     expect(findProblems().size).toBe(0);
     expect(toSetup().switches[1].group).toBe('Doors');
     view.groups[1].pauseSwitch = true;
-    expect(countChanges()).toEqual({ added: 1, changed: 2, deleted: 0 });
+    expect(countChanges()).toEqual({ added: 1, changed: 2, deleted: 0, takesDevicesAway: false });
     view.rows.push(createRow({ name: 'Doors Paused' }));
     expect([...findProblems().values()].map(getProblemField)).toEqual(['pause']);
+  });
+
+  test('should tell when a sensor or a pause switch leaves Matter, and not when a group without one is deleted', () => {
+    load(
+      [{ ...gate, sensor: 'motion' }],
+      [
+        { name: 'Gates', pauseSwitch: true },
+        { name: 'Plain', pauseSwitch: false },
+      ],
+    );
+    view.groups.pop();
+    expect(countChanges()).toMatchObject({ deleted: 1, takesDevicesAway: false });
+    view.groups[0].pauseSwitch = false;
+    expect(countChanges().takesDevicesAway).toBe(true);
+    view.groups[0].pauseSwitch = true;
+    view.rows[0].sensor = 'contact';
+    expect(countChanges().takesDevicesAway).toBe(true);
   });
 
   test('should find rows by a part of the name, and a name that is free', () => {

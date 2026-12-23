@@ -45,10 +45,10 @@ function button(label: string, onclick: () => void, kind: 'primary' | 'quiet' = 
 }
 
 function changesText(): string {
-  const { added, changed, deleted } = countChanges();
+  const { added, changed, deleted, takesDevicesAway } = countChanges();
   const counts = [added > 0 ? `${added} added` : '', changed > 0 ? `${changed} changed` : '', deleted > 0 ? `${deleted} deleted` : ''];
   const text = `Not saved: ${counts.filter((count) => count !== '').join(', ')}.`;
-  return deleted > 0 ? `${text} What you delete leaves your Matter apps, and the automations that use it.` : text;
+  return takesDevicesAway ? `${text} This takes devices out of your Matter apps, and out of the automations that use them.` : text;
 }
 
 /**
@@ -126,6 +126,7 @@ function groupRow(group: GroupRow): HTMLElement {
         'id': `pause-${group.key}`,
         'checked': group.pauseSwitch,
         'disabled': view.isBusy,
+        'aria-label': `Pause switch of ${label}`,
         'aria-describedby': `problem-${group.key}`,
         'onchange': (event: Event) => {
           group.pauseSwitch = (event.target as HTMLInputElement).checked;

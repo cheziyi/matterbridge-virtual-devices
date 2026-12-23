@@ -55,6 +55,8 @@ export interface Changes {
   added: number;
   changed: number;
   deleted: number;
+  /** Whether a device leaves Matter: a deleted switch, and a sensor or a pause switch that is not wanted any more. */
+  takesDevicesAway: boolean;
 }
 
 export const view = {
@@ -63,6 +65,8 @@ export const view = {
   rows: [] as Row[],
   /** The groups and the switches as they were loaded, by their keys. */
   loaded: new Map<number, string>(),
+  /** The devices of those, to tell which ones leave Matter. */
+  loadedDevices: [] as string[],
   filter: '',
   isAddingSeveral: false,
   /** The names typed or pasted so far, one on each line. */
@@ -72,6 +76,11 @@ export const view = {
 };
 
 let lastKey = 0;
+
+function getDevices(row: Row | GroupRow): string[] {
+  if ('pauseSwitch' in row) return row.pauseSwitch ? [`pause ${row.key}`] : [];
+  return row.sensor === 'none' ? [`switch ${row.key}`] : [`switch ${row.key}`, `${row.sensor} ${row.key}`];
+}
 
 function describe(row: Row | GroupRow): string {
   if ('pauseSwitch' in row) return JSON.stringify([row.name.trim(), row.pauseSwitch]);
@@ -135,6 +144,7 @@ export function showStored(setup: SetupState): void {
     }),
   );
   view.loaded = new Map([...view.groups, ...view.rows].map((row) => [row.key, describe(row)]));
+  view.loadedDevices = [...view.groups, ...view.rows].flatMap(getDevices);
 }
 
 /**
@@ -203,11 +213,13 @@ export function getProblemField(problem: string): Field {
  */
 export function countChanges(): Changes {
   const rows = [...view.groups, ...view.rows];
+  const devices = new Set(rows.flatMap(getDevices));
   const stored = rows.filter((row) => view.loaded.has(row.key));
   return {
     added: rows.length - stored.length,
     changed: stored.filter((row) => view.loaded.get(row.key) !== describe(row)).length,
     deleted: view.loaded.size - stored.length,
+    takesDevicesAway: view.loadedDevices.some((device) => !devices.has(device)),
   };
 }
 

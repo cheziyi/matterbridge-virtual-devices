@@ -70,8 +70,8 @@ Click **Add a group** to put switches together, then choose the group on the lin
 A group with a **Pause switch** adds one more switch to your Matter apps, such as `Doorbells Paused` for the group `Doorbells`. While it is on, the switches of the group are paused:
 
 - They stay on or off, as they are, and so do their sensors. Your apps still show them.
-- Nothing turns them on or off. An app that tries is told that it did not work, and may show an error.
-- A momentary switch that is on when you pause it still turns off when its time is over.
+- Nothing turns them on or off. An app that tries is told that it did not work, and may show an error. Only a Matter scene stored in Matterbridge is reported as done, though it changes nothing.
+- A switch that is on for a time still turns off when its time is over: a momentary switch, or one an app turned on for a while.
 
 Turn the pause switch off, and they work again. Pausing starts no automation of the switches, and lasts through a restart of Matterbridge.
 
@@ -105,7 +105,7 @@ The setup page stores the groups and the switches in `matterbridge-virtual-devic
 | `autoOff`               | `true`  | Whether the switch turns itself off                         |
 | `autoOffAfterInSeconds` | `1`     | How long it stays on, in seconds                            |
 | `sensor`                | `none`  | `none`, `motion` or `contact`                               |
-| `group`                 | None    | The name of the group the switch is in                      |
+| `group`                 |         | The name of the group the switch is in                      |
 
 Each entry of `groups`, which can be left out, has:
 
@@ -121,7 +121,8 @@ Each entry of `groups`, which can be left out, has:
 - **An app can miss a short press.** If a sensor or an automation does not react to a momentary switch, make the switch stay on for longer.
 - **The name is the identity of a switch.** A switch renamed in the configuration file is a new device in your Matter apps.
 - **Changing the kind of sensor makes a new device**, from `motion` to `contact` or back.
-- **A device that comes back can be a new one.** If you take a switch or a sensor out of the configuration and add it back later, it can come back as a new device in your Matter apps.
+- **A power-on setting goes before a pause.** Some apps can set whether a switch is on or off after a restart. That also changes a paused switch, and a pause switch that has it.
+- **A device that comes back can be a new one.** If you take a switch, a sensor or a pause switch out of the configuration and add it back later, it can come back as a new device in your Matter apps.
 
 ## Development
 

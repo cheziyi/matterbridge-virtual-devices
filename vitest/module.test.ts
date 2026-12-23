@@ -386,6 +386,29 @@ describe('VirtualDevicesPlatform', () => {
     await vi.waitFor(() => expect(isContactClosed()).toBe(true));
   });
 
+  test('should let the time an app set run out while paused, and start none that is refused', async () => {
+    const pauseSwitch = getSwitch('Modes Paused');
+    const guestMode = getSwitch('Guest Mode');
+    const turnOnFor = async (onTime: number): Promise<unknown> =>
+      guestMode.invokeBehaviorCommand(OnOff, 'onWithTimedOff', { onOffControl: { acceptOnlyWhenOn: false }, onTime, offWaitTime: 0 });
+    await turnOnFor(5);
+    await pauseSwitch.invokeBehaviorCommand(OnOff, 'on');
+    expect(isOn('Guest Mode')).toBe(true);
+    await vi.waitFor(() => expect(isOn('Guest Mode')).toBe(false), { timeout: 5000 });
+    await vi.waitFor(() => expect(isContactClosed()).toBe(true));
+    await pauseSwitch.invokeBehaviorCommand(OnOff, 'off');
+
+    // A timer that started despite the refusal would turn the switch off after the group is resumed.
+    await guestMode.invokeBehaviorCommand(OnOff, 'on');
+    await pauseSwitch.invokeBehaviorCommand(OnOff, 'on');
+    await expect(turnOnFor(5)).rejects.toThrow('The switch is paused');
+    await pauseSwitch.invokeBehaviorCommand(OnOff, 'off');
+    await wait(1000);
+    expect(isOn('Guest Mode')).toBe(true);
+    await guestMode.invokeBehaviorCommand(OnOff, 'off');
+    await vi.waitFor(() => expect(isContactClosed()).toBe(true));
+  });
+
   test('should give a sensor that comes back after it was taken away a new endpoint id, and leave the others theirs', async () => {
     const sensorSerial = `${getSwitchSerial('Front Door')}-M`;
     const idsOf = (): string[] => platform.getDevices().map((device) => device.id);
