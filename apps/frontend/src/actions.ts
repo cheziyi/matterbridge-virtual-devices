@@ -1,0 +1,148 @@
+/**
+ * @file apps/frontend/src/actions.ts
+ * @description What the buttons of the setup page do.
+ * @author Calvin Che
+ * @created 2026-12-23
+ * @version 1.0.0
+ * @license Apache-2.0
+ *
+ * Copyright 2026 Calvin Che.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import { api } from './api.js';
+import { focusName, render } from './render.js';
+import { createRow, findProblems, getNextName, type Row, showStored, toSwitch, view } from './state.js';
+
+/**
+ * Load the stored switches, which drops every change
+ *
+ * @returns {Promise<void>} Resolves when they are shown, or the problem is.
+ */
+export async function loadSwitches(): Promise<void> {
+  view.isBusy = true;
+  render();
+  const reply = await api('GET switches');
+  view.isBusy = false;
+  view.error = reply.ok ? '' : reply.error;
+  if (reply.ok) showStored(reply.state);
+  render();
+}
+
+/**
+ * Save all the switches
+ *
+ * @returns {Promise<void>} Resolves when they are saved, or the problem is shown.
+ */
+export async function saveSwitches(): Promise<void> {
+  if (view.setup === undefined || view.isBusy || findProblems().size > 0) return;
+  view.isBusy = true;
+  render();
+  const reply = await api('POST switches', { revision: view.setup.revision, switches: view.rows.map(toSwitch) });
+  view.isBusy = false;
+  view.error = reply.ok ? '' : reply.error;
+  if (reply.ok) showStored(reply.state);
+  render();
+}
+
+/**
+ * Drop every change that is not saved
+ *
+ * @returns {void}
+ */
+export function discardChanges(): void {
+  view.error = '';
+  if (view.setup !== undefined) showStored(view.setup);
+  render();
+}
+
+/**
+ * Add a switch at the end of the list, and go to its name
+ *
+ * @returns {void}
+ */
+export function addSwitch(): void {
+  const row = createRow();
+  view.rows.push(row);
+  view.filter = '';
+  render();
+  focusName(row.key);
+}
+
+/**
+ * Add a switch like another one below it, and go to its name
+ *
+ * @param {Row} row The other one.
+ * @returns {void}
+ */
+export function duplicateSwitch(row: Row): void {
+  const copy = createRow({ name: getNextName(row.name), autoOff: row.autoOff, seconds: row.seconds, sensor: row.sensor });
+  view.rows.splice(view.rows.indexOf(row) + 1, 0, copy);
+  render();
+  focusName(copy.key);
+}
+
+/**
+ * Take a switch out of the list
+ *
+ * @param {Row} row The switch.
+ * @returns {void}
+ */
+export function deleteSwitch(row: Row): void {
+  view.rows = view.rows.filter((other) => other !== row);
+  render();
+}
+
+/**
+ * Open or close the field that takes a list of names
+ *
+ * @param {boolean} isOpen Whether to open it.
+ * @returns {void}
+ */
+export function toggleSeveral(isOpen: boolean): void {
+  view.isAddingSeveral = isOpen;
+  view.several = '';
+  render();
+  if (isOpen) document.getElementById('several')?.focus();
+}
+
+/**
+ * Add a switch for each line of the field that takes a list of names
+ *
+ * @returns {void}
+ */
+export function addSeveral(): void {
+  const names = view.several
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+  const rows = names.map((name) => createRow({ name }));
+  view.rows.push(...rows);
+  view.filter = '';
+  toggleSeveral(false);
+  if (rows.length > 0) focusName(rows[0].key);
+}
+
+/**
+ * Go to the first switch that is not valid
+ *
+ * @returns {void}
+ */
+export function showFirstProblem(): void {
+  const [key] = findProblems().keys();
+  if (key === undefined) return;
+  view.filter = '';
+  render();
+  focusName(key);
+}

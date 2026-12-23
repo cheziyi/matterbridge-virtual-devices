@@ -1,6 +1,6 @@
 {
   "name": "matterbridge-virtual-devices",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Matterbridge Virtual Devices",
   "author": "https://github.com/cheziyi",
   "license": "Apache-2.0",
@@ -27,7 +27,8 @@
     "google-home",
     "alexa",
     "homeassistant",
-    "bridge"
+    "bridge",
+    "frontend"
   ],
   "type": "module",
   "main": "dist/module.js",
@@ -42,6 +43,7 @@
     "node": ">=22.13.0 <23.0.0 || >=24.0.0 <25.0.0 || >=26.0.0 <27.0.0"
   },
   "files": [
+    "apps/frontend/build",
     "bin",
     "dist",
     "npm-shrinkwrap.json",
@@ -78,6 +80,7 @@
     "link": "npm link --no-fund --no-audit matterbridge",
     "unlink": "npm unlink matterbridge",
     "build": "tsc --project tsconfig.build.json",
+    "build:frontend": "npm --prefix apps/frontend run build",
     "buildProduction": "tsc --project tsconfig.build.production.json",
     "clean": "node scripts/clean.mjs",
     "cleanBuild": "npm run clean && npm run build",
@@ -89,8 +92,8 @@
     "test:watch": "vitest watch",
     "test:verbose": "vitest run --reporter verbose",
     "test:coverage": "vitest run --coverage --coverage.thresholds.statements=100 --coverage.thresholds.branches=100 --coverage.thresholds.lines=100 --coverage.thresholds.functions=100",
-    "lint": "oxlint",
-    "lint:fix": "oxlint --fix",
+    "lint": "oxlint --disable-nested-config",
+    "lint:fix": "oxlint --disable-nested-config --fix",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "preversion": "npm run runMeBeforePublish",
@@ -114,7 +117,7 @@
     "checkDependencies": "npx --yes --package npm-check-updates@latest ncu",
     "updateDependencies": "npx --yes --package npm-check-updates@latest ncu -u && npm run softReset",
     "runMeBeforePublish": "npm run cleanBuild && npm run format && npm run lint && npm run build && npm run typecheck && npm run test:coverage",
-    "prepublishOnly": "npm run cleanBuildProduction && node scripts/prepublish-clean.mjs && npm install --no-fund --no-audit --omit=dev && npm shrinkwrap --omit=dev",
+    "prepublishOnly": "npm run cleanBuild && npm --prefix apps/frontend ci --no-fund --no-audit && npm run build:frontend && npm run cleanBuildProduction && node scripts/prepublish-clean.mjs && npm install --no-fund --no-audit --omit=dev && npm shrinkwrap --omit=dev",
     "npmPack": "npx shx cp package.json package.json.backup && node scripts/version.mjs dev && npm run prepublishOnly && npm pack && npx shx cp package.json.backup package.json && npx shx rm -f package.json.backup && npm run reset",
     "npmPublishTagDev": "npx shx cp package.json package.json.backup && node scripts/version.mjs dev && npm run prepublishOnly && npm publish --tag dev && npx shx cp package.json.backup package.json && npx shx rm -f package.json.backup && npm run reset",
     "npmPublishTagEdge": "npx shx cp package.json package.json.backup && node scripts/version.mjs edge && npm run prepublishOnly && npm publish --tag edge && npx shx cp package.json.backup package.json && npx shx rm -f package.json.backup && npm run reset",

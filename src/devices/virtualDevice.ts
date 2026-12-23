@@ -24,6 +24,7 @@
 import { createHash } from 'node:crypto';
 
 import { bridgedNode, type DeviceTypeDefinition, MatterbridgeEndpoint, powerSource } from 'matterbridge';
+import { BridgedDeviceBasicInformation } from 'matterbridge/matter/clusters';
 
 import type { EndpointIds } from './endpointIds.js';
 
@@ -50,10 +51,12 @@ export interface OnOffSource {
   onChange(listener: OnOffListener): void;
 }
 
-/** What tells a virtual device apart in Matter. A device with another name, serial number or product name is a new one. */
+/** What tells a virtual device apart in Matter, and its name. A device with another stable name, serial number or product name is a new one. */
 export interface DeviceIdentity {
-  /** The name of the device. */
+  /** The name of the device in the Matter apps. */
   name: string;
+  /** The first name of the device, which never changes: Matterbridge makes the unique id of the device from it. */
+  stableName: string;
   /** The serial number. */
   serial: string;
   /** What the device is, such as `Virtual Switch`: at most 32 bytes. */
@@ -89,17 +92,17 @@ export function subscribeAcrossResets(endpoint: MatterbridgeEndpoint, subscribe:
 }
 
 /**
- * Create a serial number from the name of a device
+ * Create a serial number from the id of a device
  *
  * It stays the same between restarts and whatever the order of the devices. It is a hash because Matterbridge takes the
  * spaces and the dots out of an endpoint id, which would make `Lamp 1` and `Lamp1` one.
  *
  * @param {string} prefix What tells the kind of device apart, such as `VS`.
- * @param {string} name The name of the device.
+ * @param {string} id The id of the device: its first name, or a UUID.
  * @returns {string} The serial number, such as `VS-0123456789abcdef`.
  */
-export function createSerial(prefix: string, name: string): string {
-  return `${prefix}-${createHash('sha256').update(name).digest('hex').slice(0, 16)}`;
+export function createSerial(prefix: string, id: string): string {
+  return `${prefix}-${createHash('sha256').update(id).digest('hex').slice(0, 16)}`;
 }
 
 /**
@@ -110,9 +113,15 @@ export function createSerial(prefix: string, name: string): string {
  * @returns {MatterbridgeEndpoint} The endpoint. Call `addRequiredClusters` once its own clusters are added.
  */
 export function createVirtualEndpoint(deviceType: DeviceTypeDefinition, identity: DeviceIdentity): MatterbridgeEndpoint {
-  const { name, serial, productName, vendorId, ids } = identity;
-  return new MatterbridgeEndpoint([deviceType, bridgedNode, powerSource], { id: ids.resolve(serial) })
+  const { name, stableName, serial, productName, vendorId, ids } = identity;
+  const endpoint = new MatterbridgeEndpoint([deviceType, bridgedNode, powerSource], { id: ids.resolve(serial) })
     .createDefaultIdentifyClusterServer()
-    .createDefaultBridgedDeviceBasicInformationClusterServer(name, serial, vendorId, 'Matterbridge', productName)
+    .createDefaultBridgedDeviceBasicInformationClusterServer(stableName, serial, vendorId, 'Matterbridge', productName)
     .createDefaultPowerSourceWiredClusterServer();
+  // The unique id is made by now: from here on the device has the name the user gave it.
+  endpoint.deviceName = name;
+  endpoint.log.logName = name;
+  // oxlint-disable-next-line typescript/no-non-null-assertion -- the bridged device basic information was just created
+  endpoint.getClusterServerOptions(BridgedDeviceBasicInformation)!.nodeLabel = name;
+  return endpoint;
 }

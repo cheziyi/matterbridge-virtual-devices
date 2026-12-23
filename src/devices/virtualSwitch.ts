@@ -31,11 +31,11 @@ import { createSerial, createVirtualEndpoint, type OnOffListener, type OnOffSour
 /**
  * Get the serial number of a switch
  *
- * @param {string} name The name of the switch.
+ * @param {string} id The id of the switch.
  * @returns {string} The serial number, such as `VS-0123456789abcdef`.
  */
-export function getSwitchSerial(name: string): string {
-  return createSerial('VS', name);
+export function getSwitchSerial(id: string): string {
+  return createSerial('VS', id);
 }
 
 /** A virtual switch: an outlet, the on/off device type every Matter app shows, and the timer that turns it off. */
@@ -55,7 +55,14 @@ export class VirtualSwitch implements VirtualDevice, OnOffSource {
    */
   constructor(config: SwitchConfig, vendorId: number, ids: EndpointIds) {
     this.config = config;
-    this.endpoint = createVirtualEndpoint(onOffPlugInUnit, { name: config.name, serial: getSwitchSerial(config.name), productName: 'Virtual Switch', vendorId, ids })
+    this.endpoint = createVirtualEndpoint(onOffPlugInUnit, {
+      name: config.name,
+      stableName: config.id,
+      serial: getSwitchSerial(config.id),
+      productName: 'Virtual Switch',
+      vendorId,
+      ids,
+    })
       // With the Lighting feature, which an outlet must have.
       .createDefaultOnOffClusterServer(false)
       .addRequiredClusters();

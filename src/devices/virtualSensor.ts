@@ -44,14 +44,14 @@ export class VirtualSensor implements VirtualDevice {
    * device: a Matter app does not expect a device it knows to become another one.
    *
    * @param {VirtualSensorType} type What the sensor detects.
-   * @param {string} name The name of the sensor.
+   * @param {{ name: string; stableName: string }} names The name of the sensor, and its first one, which never changes.
    * @param {string} baseSerial What its serial number starts with, which the letter of its type follows.
    * @param {number} vendorId The vendor id of the bridge.
    * @param {EndpointIds} ids Gives the endpoint its id.
    */
-  constructor(type: VirtualSensorType, name: string, baseSerial: string, vendorId: number, ids: EndpointIds) {
+  constructor(type: VirtualSensorType, names: { name: string; stableName: string }, baseSerial: string, vendorId: number, ids: EndpointIds) {
     this.type = type;
-    const identity: Omit<DeviceIdentity, 'serial' | 'productName'> = { name, vendorId, ids };
+    const identity: Omit<DeviceIdentity, 'serial' | 'productName'> = { ...names, vendorId, ids };
     this.endpoint =
       type === 'motion'
         ? createVirtualEndpoint(occupancySensor, { ...identity, serial: `${baseSerial}-M`, productName: 'Virtual Motion Sensor' }).createDefaultOccupancySensingClusterServer(false)

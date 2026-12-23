@@ -15,6 +15,7 @@ It is a [Matterbridge](https://matterbridge.io) plugin, similar to homebridge-du
 
 ## Why this plugin
 
+- **Many switches at a glance.** The setup page has one line for each switch, a search, and a way to add a whole list of names at once: see [Setup page](#setup-page).
 - **Switches that turn themselves off.** A momentary switch goes off after the time you set, from 0.1 seconds to a day, so it is ready to trigger your automation again.
 - **Switches that remember.** An ordinary switch stays on until something turns it off, and keeps its state when Matterbridge restarts: use one for a guest or holiday mode.
 - **Sensors that follow a switch.** Add a motion or contact sensor to a switch, for notifications and for automations that start from a sensor: see [Sensors](#sensors).
@@ -36,33 +37,19 @@ npm install -g matterbridge-virtual-devices
 matterbridge --add matterbridge-virtual-devices
 ```
 
-## Configuration
+## Setup page
 
-Open the settings of the plugin in the Matterbridge frontend, add your switches, then restart Matterbridge.
+In the Matterbridge frontend, click the globe in the row of the plugin on the home page. The page lists your switches, one on each line:
 
-### Switches
+| Setting   | What it does                                                                                                                                   |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name      | The name in your Matter apps: at most 32 bytes (32 plain letters), different for each switch                                                   |
+| Turns off | **After** a time, from 0.1 to 86400 seconds: a momentary switch. **Stays on**: an ordinary switch, which stays on until something turns it off |
+| Sensor    | **Motion** or **Contact**: add a sensor that follows the switch, see [Sensors](#sensors)                                                       |
 
-| Setting            | In the configuration file | Default | What it does                                                                                 |
-| ------------------ | ------------------------- | ------- | -------------------------------------------------------------------------------------------- |
-| Name               | `name`                    |         | The name in your Matter apps: at most 32 bytes (32 plain letters), different for each switch |
-| Turn Off By Itself | `autoOff`                 | `true`  | On: a momentary switch. Off: an ordinary switch, which stays on until something turns it off |
-| Turn Off After     | `autoOffAfterInSeconds`   | `1`     | How long a momentary switch stays on, in seconds, from 0.1 to 86400                          |
-| Sensor             | `sensor`                  | `none`  | `motion` or `contact`: add a sensor that follows the switch, see [Sensors](#sensors)         |
+**Add several** takes a list of names, one on each line. **Duplicate** adds a switch with the same settings. Nothing changes until you click **Save**, which saves the whole list, and the changes reach your Matter apps when you restart Matterbridge.
 
-For example:
-
-```json
-{
-  "name": "matterbridge-virtual-devices",
-  "type": "DynamicPlatform",
-  "switches": [
-    { "name": "Goodnight" },
-    { "name": "Doorbell", "autoOffAfterInSeconds": 5, "sensor": "motion" },
-    { "name": "Hallway Timer", "autoOffAfterInSeconds": 120 },
-    { "name": "Guest Mode", "autoOff": false }
-  ]
-}
-```
+A switch you rename here stays the same device, with its room and its automations.
 
 ### Sensors
 
@@ -75,19 +62,41 @@ A switch can have a sensor that follows it: turn the switch on, and the sensor d
 
 The sensor is a device of its own, named after its switch, such as `Doorbell Sensor`.
 
-### Debugging
+## Configuration
+
+The switches are set up in the setup page alone. The Matterbridge config editor of the plugin has:
 
 | Setting                | In the configuration file | Default | What it does                                                            |
 | ---------------------- | ------------------------- | ------- | ----------------------------------------------------------------------- |
 | Enable Debug           | `debug`                   | `false` | Logs more, for debugging                                                |
 | Unregister On Shutdown | `unregisterOnShutdown`    | `false` | Removes every device from Matter when Matterbridge stops, for debugging |
 
+### Configuration file
+
+The setup page stores the switches in `matterbridge-virtual-devices.config.json`, in the `.matterbridge` folder of your home folder. To edit it by hand, stop Matterbridge first.
+
+```json
+{
+  "name": "matterbridge-virtual-devices",
+  "type": "DynamicPlatform",
+  "switches": [{ "name": "Goodnight" }, { "name": "Doorbell", "autoOffAfterInSeconds": 5, "sensor": "motion" }, { "id": "Guest Mode", "name": "Visitors", "autoOff": false }]
+}
+```
+
+| Setting                 | Default  | What it does                                                                                                     |
+| ----------------------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
+| `name`                  |          | The name, which every switch needs                                                                               |
+| `id`                    | The name | What the switch is known by, whatever its name. The setup page adds it. A switch with another id is a new device |
+| `autoOff`               | `true`   | Whether the switch turns itself off                                                                              |
+| `autoOffAfterInSeconds` | `1`      | How long it stays on, in seconds                                                                                 |
+| `sensor`                | `none`   | `none`, `motion` or `contact`                                                                                    |
+
 ## Good to know
 
 - **A switch appears as an outlet**, the on/off device every Matter app shows. Apple Home can show it as a switch: choose **Show As** in the settings of the accessory.
 - **A second press does not add time.** Turning on a momentary switch that is already on does not make it stay on longer. Turn it off and on again to start the time again.
 - **An app can miss a short press.** If a sensor or an automation does not react to a momentary switch, make the switch stay on for longer.
-- **The name is the identity of a switch.** A renamed switch is a new device, which has to be put in its room and its automations again: to change only what an app shows, rename it in the app.
+- **A name you gave a device in an app can stay.** Some apps keep their own name for a device, and do not take over a new one from the setup page.
 - **Changing the kind of sensor makes a new device**, from `motion` to `contact` or back.
 - **A device that comes back can be a new one.** If you take a switch or a sensor out of the configuration and add it back later, it can come back as a new device in your Matter apps.
 
@@ -99,22 +108,27 @@ The plugin is developed from the [Matterbridge plugin template](https://github.c
 npm install
 npm link matterbridge        # with matterbridge installed globally
 npm run build                # the plugin, into dist
+npm run build:frontend       # the setup page, into apps/frontend/build (run npm install in apps/frontend and npm run build first)
 npm run test:coverage
 npm run lint
 ```
 
 The plugin's source is in [src](./src), and its tests follow the same layout under [vitest](./vitest):
 
-| Path                         | What it holds                                                                                              |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| [module.ts](./src/module.ts) | The platform: the Matterbridge entry point, which registers the devices and brings them in line at a start |
-| [config.ts](./src/config.ts) | The configuration: its model and its validation                                                            |
-| [devices/](./src/devices)    | One file for each kind of device, what they share, and how they are created and linked                     |
+| Path                                   | What it holds                                                                                              |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| [module.ts](./src/module.ts)           | The platform: the Matterbridge entry point, which registers the devices and brings them in line at a start |
+| [config.ts](./src/config.ts)           | The configuration: its model and its validation                                                            |
+| [switchRules.ts](./src/switchRules.ts) | What a valid switch is, for the plugin and the setup page                                                  |
+| [setup/](./src/setup)                  | The REST API of the setup page                                                                             |
+| [devices/](./src/devices)              | One file for each kind of device, what they share, and how they are created and linked                     |
+
+The setup page is a small TypeScript page without a framework, in [apps/frontend](./apps/frontend), which esbuild bundles into one `app.js`. It takes the rules of a valid switch and the types of the API from the plugin, through a TypeScript project reference to the plugin's build, which is why the plugin is built first.
 
 To add a kind of device:
 
 1. Add its class in `src/devices`, built on `createVirtualEndpoint` from [virtualDevice.ts](./src/devices/virtualDevice.ts). A device does not know the others.
-2. Read its settings in `config.ts`, and add them to [matterbridge-virtual-devices.schema.json](./matterbridge-virtual-devices.schema.json).
+2. Read its settings in `config.ts`, and add them to the setup page.
 3. Create it in [createDevices.ts](./src/devices/createDevices.ts), which also links a device that follows another one. A device that is on or off can implement `OnOffSource` to have a linked sensor.
 
 ## License

@@ -9,7 +9,7 @@ import { createDevices } from '../../src/devices/createDevices.js';
 import { EndpointIds } from '../../src/devices/endpointIds.js';
 
 const vendorId = 0xfff1;
-const doorbell: SwitchConfig = { name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
+const doorbell: SwitchConfig = { id: 'Doorbell', name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
 
 /**
  * Describe the devices created for a switch by what a Matter app knows them by
@@ -42,6 +42,13 @@ describe('createDevices', () => {
     expect(getIdentities({ ...doorbell, sensor: 'contact' })).toEqual([
       ['Doorbell Sensor', 'VS-3a3c26151978089e-C', 'c724fda7ff99083dac9d5baebb7c08d1', 'Virtual Contact Sensor'],
       switchIdentity,
+    ]);
+  });
+
+  test('should keep the identities of a switch and its sensor under a new name', () => {
+    expect(getIdentities({ ...doorbell, name: 'Front Door', sensor: 'motion' })).toEqual([
+      ['Front Door Sensor', 'VS-3a3c26151978089e-M', '427e99912a359c4627abb6616f3eec2f', 'Virtual Motion Sensor'],
+      ['Front Door', ...switchIdentity.slice(1)],
     ]);
   });
 });
