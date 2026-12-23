@@ -36,7 +36,7 @@ main {
   gap: 1.25rem;
 }
 
-header {
+.heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -180,6 +180,10 @@ main > .button {
   align-self: flex-start;
 }
 
+main > .below {
+  align-self: flex-end;
+}
+
 /* Stays in view above a long list. */
 .toolbar {
   position: sticky;
@@ -278,10 +282,14 @@ td .button {
   width: 8rem;
 }
 
-.groups {
+section {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+}
+
+.groups {
+  margin-bottom: 1.5rem;
 }
 
 .groups ul {
@@ -369,7 +377,7 @@ footer .notice {
 }
 
 /* No room for a table: each switch is a block, with its name over the rest. */
-@media (max-width: 44rem) {
+@media (max-width: 54rem) {
   main {
     padding: 1rem 1rem 1.5rem;
   }
@@ -395,6 +403,11 @@ footer .notice {
   td {
     padding: 0;
     border: 0;
+  }
+
+  /* The heading of the column is not there to say it. */
+  td > .off::before {
+    content: 'Turns itself off';
   }
 
   .name-cell,

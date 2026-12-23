@@ -38,7 +38,7 @@ import {
 import { type Child, h } from './dom.js';
 import { countChanges, findProblems, getProblemField, getShownRows, type GroupRow, hasChanges, type Row, view } from './state.js';
 
-const sensorNames: Record<SensorType, string> = { none: 'None', motion: 'Motion', contact: 'Contact' };
+const sensorNames: Record<SensorType, string> = { none: 'No sensor', motion: 'Motion sensor', contact: 'Contact sensor' };
 
 function button(label: string, onclick: () => void, kind: 'primary' | 'quiet' = 'quiet', props: Record<string, unknown> = {}): HTMLButtonElement {
   return h('button', { type: 'button', class: `button ${kind}`, onclick, disabled: view.isBusy, ...props }, label);
@@ -107,7 +107,7 @@ function groupSelect(row: Row, label: string): HTMLElement {
         refresh();
       },
     },
-    h('option', { value: '', selected: row.group === undefined }, 'None'),
+    h('option', { value: '', selected: row.group === undefined }, 'No group'),
     ...view.groups.map(({ key, name }) => h('option', { value: String(key), selected: row.group === key }, groupLabel(name))),
   );
 }
@@ -143,9 +143,9 @@ function groupList(): HTMLElement {
   return h(
     'section',
     { class: 'groups' },
-    h('h2', {}, 'Groups'),
-    h('p', { class: 'help' }, 'A pause switch is one more switch in your Matter apps. While it is on, nothing turns the switches of the group on or off.'),
-    h('ul', {}, ...view.groups.map(groupRow)),
+    h('div', { class: 'heading' }, h('h2', {}, 'Groups'), button('Add a group', addGroup, 'quiet', { id: 'add-group' })),
+    h('p', { class: 'help' }, 'A group can have a pause switch, which is one more switch in your Matter apps. While it is on, nothing turns the switches of the group on or off.'),
+    view.groups.length > 0 ? h('ul', {}, ...view.groups.map(groupRow)) : null,
   );
 }
 
@@ -158,7 +158,7 @@ function switchRow(row: Row): HTMLElement {
     'class': 'seconds',
     'value': row.seconds,
     'disabled': view.isBusy,
-    'aria-label': `Seconds until ${label} turns off`,
+    'aria-label': `Seconds until ${label} turns itself off`,
     'aria-describedby': `problem-${row.key}`,
     'oninput': (event: Event) => {
       row.seconds = (event.target as HTMLInputElement).value;
@@ -179,7 +179,7 @@ function switchRow(row: Row): HTMLElement {
         h(
           'select',
           {
-            'aria-label': `When ${label} turns off`,
+            'aria-label': `When ${label} turns itself off`,
             'disabled': view.isBusy,
             'onchange': (event: Event) => {
               row.autoOff = (event.target as HTMLSelectElement).value === 'auto';
@@ -188,7 +188,7 @@ function switchRow(row: Row): HTMLElement {
             },
           },
           h('option', { value: 'auto', selected: row.autoOff }, 'After'),
-          h('option', { value: 'never', selected: !row.autoOff }, 'Stays on'),
+          h('option', { value: 'never', selected: !row.autoOff }, 'Never'),
         ),
         time,
       ),
@@ -238,7 +238,7 @@ function switchList(): HTMLElement {
       h(
         'tr',
         {},
-        ...['Name', 'Turns off', 'Sensor', ...(view.groups.length > 0 ? ['Group'] : [])].map((name) => h('th', { scope: 'col' }, name)),
+        ...['Name', 'Turns itself off', 'Linked sensor', ...(view.groups.length > 0 ? ['Group'] : [])].map((name) => h('th', { scope: 'col' }, name)),
         h('th', { scope: 'col' }, h('span', { class: 'visually-hidden' }, 'Actions')),
       ),
     ),
@@ -310,19 +310,24 @@ export function drawPage(): Child[] {
   // What is wrong is filled in once the rows are on the page.
   queueMicrotask(refresh);
   return [
+    h('h1', {}, 'Virtual switches'),
+    groupList(),
     h(
-      'header',
+      'section',
       {},
-      h('h1', {}, 'Virtual switches'),
       h(
         'div',
-        { class: 'actions' },
-        button('Add a group', addGroup, 'quiet', { id: 'add-group' }),
-        button('Add several', () => toggleSeveral(true)),
-        button('Add a switch', addSwitch, 'primary'),
+        { class: 'heading' },
+        h('h2', {}, 'Switches'),
+        h(
+          'div',
+          { class: 'actions' },
+          button('Add several', () => toggleSeveral(true)),
+          button('Add a switch', addSwitch, 'primary'),
+        ),
       ),
+      h('p', { class: 'help' }, 'A linked sensor is one more device in your Matter apps. While the switch is on, it detects motion or is open, which can start an automation.'),
     ),
-    view.groups.length > 0 ? groupList() : null,
     view.isAddingSeveral ? severalForm() : null,
     view.rows.length > 0
       ? h(
@@ -344,6 +349,8 @@ export function drawPage(): Child[] {
         )
       : null,
     switchList(),
+    // A new switch goes to the end of the list, which is far from the button above a long one.
+    view.rows.length > 0 ? button('Add a switch', addSwitch, 'quiet', { class: 'button quiet below' }) : null,
     h('footer', {}, error ?? restart, saveBar()),
   ];
 }
