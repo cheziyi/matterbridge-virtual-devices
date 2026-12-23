@@ -4,8 +4,21 @@
  * @author Calvin Che
  */
 
-import { countChanges, createRow, findProblems, getNextName, getProblemField, getShownRows, hasChanges, showStored, toSwitch, view } from '../../apps/frontend/src/state.js';
-import type { SwitchSettings } from '../../src/switchRules.js';
+import {
+  countChanges,
+  createGroup,
+  createRow,
+  findProblems,
+  getNextName,
+  getProblemField,
+  getShownRows,
+  hasChanges,
+  showStored,
+  toSetup,
+  toSwitch,
+  view,
+} from '../../apps/frontend/src/state.js';
+import type { GroupSettings, SwitchSettings } from '../../src/switchRules.js';
 
 const gate: SwitchSettings = { name: 'Gate', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
 
@@ -13,9 +26,10 @@ const gate: SwitchSettings = { name: 'Gate', autoOff: true, autoOffAfterInSecond
  * Load switches into the page
  *
  * @param {SwitchSettings[]} switches The stored switches.
+ * @param {GroupSettings[]} [groups] The stored groups.
  */
-function load(switches: SwitchSettings[]): void {
-  showStored({ switches, revision: 'now', needsRestart: false });
+function load(switches: SwitchSettings[], groups: GroupSettings[] = []): void {
+  showStored({ groups, switches, revision: 'now', needsRestart: false });
 }
 
 describe('the state of the setup page', () => {
@@ -60,6 +74,30 @@ describe('the state of the setup page', () => {
     expect(toSwitch(view.rows[0])).toEqual({ ...gate, autoOff: false });
     view.rows[0].autoOff = true;
     expect(findProblems().size).toBe(1);
+  });
+
+  test('should keep a switch in its group while the group is named, and count changes to both', () => {
+    const setup = {
+      groups: [{ name: 'Gates', pauseSwitch: false }],
+      switches: [
+        { ...gate, group: 'Gates' },
+        { ...gate, name: 'Door' },
+      ],
+    };
+    load(setup.switches, setup.groups);
+    expect(view.groups[0].isNameFixed).toBe(true);
+    expect(toSetup()).toEqual(setup);
+    const doors = createGroup({ name: 'Gates' });
+    view.groups.unshift(doors);
+    view.rows[1].group = doors.key;
+    expect([...findProblems()]).toEqual([[doors.key, 'Another group has this name']]);
+    doors.name = ' Doors ';
+    expect(findProblems().size).toBe(0);
+    expect(toSetup().switches[1].group).toBe('Doors');
+    view.groups[1].pauseSwitch = true;
+    expect(countChanges()).toEqual({ added: 1, changed: 2, deleted: 0 });
+    view.rows.push(createRow({ name: 'Doors Paused' }));
+    expect([...findProblems().values()].map(getProblemField)).toEqual(['pause']);
   });
 
   test('should find rows by a part of the name, and a name that is free', () => {

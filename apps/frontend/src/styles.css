@@ -45,8 +45,14 @@ header {
 }
 
 h1,
+h2,
 p {
   margin: 0;
+}
+
+h2 {
+  font-size: 1.1rem;
+  font-weight: 500;
 }
 
 h1 {
@@ -268,10 +274,55 @@ td .button {
   gap: 0.4rem;
 }
 
+.group {
+  width: 8rem;
+}
+
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.groups ul {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.groups li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 0.35rem 1rem;
+  padding: 0.35rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.groups .name-cell {
+  flex: 1 1 14rem;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.5rem;
+}
+
+.check input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
 /* A list is a little lower than a field of its own accord. */
 td input[type='text'],
 td select,
-td .button {
+td .button,
+li input[type='text'],
+li .button {
   height: 2.5rem;
 }
 
@@ -346,7 +397,8 @@ footer .notice {
     border: 0;
   }
 
-  .name-cell {
+  .name-cell,
+  .groups .name-cell {
     flex: 1 0 100%;
   }
 }

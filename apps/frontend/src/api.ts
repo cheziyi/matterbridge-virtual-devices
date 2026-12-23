@@ -33,7 +33,7 @@ export type Reply<R extends Route> = ({ ok: true } & SetupReplies[R]) | Extract<
 /**
  * Call the plugin
  *
- * @param {R} route The method and the path, such as `GET switches`.
+ * @param {R} route The method and the path, such as `GET setup`.
  * @param {unknown} [body] The JSON body.
  * @returns {Promise<Reply<R>>} The reply, with `ok: false` and the reason when the call did not work.
  */

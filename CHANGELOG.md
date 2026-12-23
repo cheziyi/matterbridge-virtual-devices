@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - Dev branch
+
+### Added
+
+- [groups]: Put switches in groups in the setup page. A group can have a pause switch in your Matter apps: while it is on, the switches of the group and their sensors stay as they are, and nothing turns them on or off. The switches you have stay the devices they are.
+
 ## [0.2.0] - 2026-12-24
 
 ### Added

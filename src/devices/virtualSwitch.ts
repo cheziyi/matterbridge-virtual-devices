@@ -23,6 +23,7 @@
 
 import { type MatterbridgeEndpoint, onOffPlugInUnit } from 'matterbridge';
 import { OnOff } from 'matterbridge/matter/clusters';
+import { Status, StatusResponseError } from 'matterbridge/matter/types';
 
 import type { SwitchSettings } from '../switchRules.js';
 import type { EndpointIds } from './endpointIds.js';
@@ -52,8 +53,9 @@ export class VirtualSwitch implements VirtualDevice, OnOffSource {
    * @param {SwitchSettings} config The switch.
    * @param {number} vendorId The vendor id of the bridge.
    * @param {EndpointIds} ids Gives the endpoint its id.
+   * @param {() => boolean} isPaused Tells whether the switch is paused at the moment: nothing turns it on or off then, except its own timer.
    */
-  constructor(config: SwitchSettings, vendorId: number, ids: EndpointIds) {
+  constructor(config: SwitchSettings, vendorId: number, ids: EndpointIds, isPaused: () => boolean) {
     this.config = config;
     this.endpoint = createVirtualEndpoint(onOffPlugInUnit, {
       name: config.name,
@@ -65,6 +67,15 @@ export class VirtualSwitch implements VirtualDevice, OnOffSource {
       // With the Lighting feature, which an outlet must have.
       .createDefaultOnOffClusterServer(false)
       .addRequiredClusters();
+    // Every command that turns a switch on or off calls one of these first, and changes nothing when it throws. The app is
+    // told, since one that heard nothing went wrong could show the switch as it asked for. The timer writes the attribute.
+    for (const command of ['on', 'off'] as const) {
+      this.endpoint.addCommandHandler(command, () => {
+        if (!isPaused()) return;
+        this.endpoint.log.info(`Not turned ${command}: the switch is paused`);
+        throw new StatusResponseError('The switch is paused', Status.InvalidInState);
+      });
+    }
     // The attribute, not the commands: it also changes with a toggle, a scene or a write of the plugin itself.
     subscribeAcrossResets(this.endpoint, () => {
       // A reset turned the switch off, with nobody to hear it.

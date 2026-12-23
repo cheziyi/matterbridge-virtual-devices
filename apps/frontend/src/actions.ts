@@ -23,7 +23,7 @@
 
 import { api } from './api.js';
 import { focusField, render } from './render.js';
-import { createRow, findProblems, getNextName, getProblemField, getShownRows, type Row, showStored, toSwitch, view } from './state.js';
+import { createGroup, createRow, findProblems, getNextName, getProblemField, getShownRows, type GroupRow, type Row, showStored, toSetup, view } from './state.js';
 
 /**
  * Load the stored switches, which drops every change
@@ -33,7 +33,7 @@ import { createRow, findProblems, getNextName, getProblemField, getShownRows, ty
 export async function loadSwitches(): Promise<void> {
   view.isBusy = true;
   render();
-  const reply = await api('GET switches');
+  const reply = await api('GET setup');
   view.isBusy = false;
   view.error = reply.ok ? '' : reply.error;
   if (reply.ok) showStored(reply.state);
@@ -49,7 +49,7 @@ export async function saveSwitches(): Promise<void> {
   if (view.setup === undefined || view.isBusy || findProblems().size > 0) return;
   view.isBusy = true;
   render();
-  const reply = await api('POST switches', { revision: view.setup.revision, switches: view.rows.map(toSwitch) });
+  const reply = await api('POST setup', { revision: view.setup.revision, ...toSetup() });
   view.isBusy = false;
   view.error = reply.ok ? '' : reply.error;
   if (reply.ok) showStored(reply.state);
@@ -88,7 +88,7 @@ export function addSwitch(): void {
  * @returns {void}
  */
 export function duplicateSwitch(row: Row): void {
-  const copy = createRow({ name: getNextName(row.name), autoOff: row.autoOff, seconds: row.seconds, sensor: row.sensor });
+  const copy = createRow({ name: getNextName(row.name), autoOff: row.autoOff, seconds: row.seconds, sensor: row.sensor, group: row.group });
   view.rows.splice(view.rows.indexOf(row) + 1, 0, copy);
   // The copy has another name, which the search may not find.
   view.filter = '';
@@ -109,6 +109,31 @@ export function deleteSwitch(row: Row): void {
   view.rows = view.rows.filter((other) => other !== row);
   render();
   document.getElementById(next === undefined ? 'filter' : `delete-${next.key}`)?.focus();
+}
+
+/**
+ * Add a group at the end of the groups, and go to its name
+ *
+ * @returns {void}
+ */
+export function addGroup(): void {
+  const group = createGroup();
+  view.groups.push(group);
+  render();
+  focusField(group.key);
+}
+
+/**
+ * Take a group away, which leaves its switches in none
+ *
+ * @param {GroupRow} group The group.
+ * @returns {void}
+ */
+export function deleteGroup(group: GroupRow): void {
+  view.groups = view.groups.filter((other) => other !== group);
+  for (const row of view.rows) if (row.group === group.key) row.group = undefined;
+  render();
+  document.getElementById('add-group')?.focus();
 }
 
 /**

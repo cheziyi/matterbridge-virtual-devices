@@ -279,28 +279,38 @@ describe('VirtualDevicesPlatform', () => {
     const identify = (name: string): unknown[] => [getSwitch(name).number, getSwitch(name).uniqueId, getSwitch(name).serialNumber];
     const doorbellBefore = identify('Doorbell');
     const guestModeBefore = [identify('Guest Mode'), identify('Guest Mode Sensor')];
-    const { state } = (await platform.onFetch('GET', 'switches')) as { state: SetupState };
+    const { state } = (await platform.onFetch('GET', 'setup')) as { state: SetupState };
     expect(state.needsRestart).toBe(false);
     // The switch that was stored without a name is shown, to be corrected.
     expect(state.switches.map(({ name }) => name)).toEqual(['Doorbell', 'Guest Mode', '', 'Plain']);
 
     // The same switches again, without the one that is not valid: nothing changes in Matter.
     const [doorbell, guestMode, , plain] = state.switches;
-    const save = async (revision: string, switches: unknown[]): Promise<SetupState> => {
-      const reply = (await platform.onFetch('POST', 'switches', {}, { revision, switches })) as { state: SetupState };
+    const save = async (revision: string, switches: unknown[], groups: unknown[] = []): Promise<SetupState> => {
+      const reply = (await platform.onFetch('POST', 'setup', {}, { revision, groups, switches })) as { state: SetupState };
       return reply.state;
     };
     const saved = await save(state.revision, [doorbell, guestMode, plain]);
     expect(saved.needsRestart).toBe(false);
     expect(requestRestart).not.toHaveBeenCalled();
 
-    // One renamed.
-    const renamed = await save(saved.revision, [{ ...doorbell, name: 'Front Door' }, guestMode, plain]);
+    // Without groups, the configuration has none.
+    expect(platform.config).not.toHaveProperty('groups');
+
+    // One renamed, and a group for the two others.
+    const groups = [{ name: 'Modes', pauseSwitch: true }];
+    const grouped = [
+      { ...doorbell, name: 'Front Door' },
+      { ...guestMode, group: 'Modes' },
+      { ...plain, group: 'Modes' },
+    ];
+    const renamed = await save(saved.revision, grouped, groups);
     expect(renamed.needsRestart).toBe(true);
     expect(requestRestart).toHaveBeenCalledTimes(1);
     expect(saveConfig).toHaveBeenLastCalledWith(platform.config);
     const switches = platform.config.switches as SwitchSettings[];
-    expect(switches).toEqual([{ ...doorbell, name: 'Front Door' }, guestMode, plain]);
+    expect(switches).toEqual(grouped);
+    expect(platform.config.groups).toEqual(groups);
 
     // The config editor sends back the switches it loaded before: they are stored again as they are.
     saveConfig.mockClear();
@@ -309,14 +319,14 @@ describe('VirtualDevicesPlatform', () => {
     expect(saveConfig).not.toHaveBeenCalled();
     platform.config = { ...platform.config, switches: [] };
     await platform.onConfigChanged(platform.config);
-    expect(saveConfig).toHaveBeenCalledWith(expect.objectContaining({ debug: true, switches }));
+    expect(saveConfig).toHaveBeenCalledWith(expect.objectContaining({ debug: true, groups, switches }));
 
     platform.config.unregisterOnShutdown = false;
     await platform.onShutdown('restart');
     await stopServerNode();
     await createServerNode(6300);
     await startServerNode();
-    platform = initializePlugin(matterbridge, log, createConfig({ switches, unregisterOnShutdown: true }));
+    platform = initializePlugin(matterbridge, log, createConfig({ groups, switches }));
     addMatterbridge(platform);
     await platform.onStart('restart');
     await platform.onConfigure();
@@ -324,6 +334,56 @@ describe('VirtualDevicesPlatform', () => {
     for (const [index, value] of identify('Front Door').entries()) expect(value).not.toBe(doorbellBefore[index]);
     expect(platform.getDevices().map((device) => device.deviceName)).not.toContain('Doorbell');
     expect(platform.getSetupState().needsRestart).toBe(false);
+  });
+
+  test('should leave a paused switch and its sensor as they are, except for a time that was running', async () => {
+    const pauseSwitch = getSwitch('Modes Paused');
+    const guestMode = getSwitch('Guest Mode');
+    const refusal = 'The switch is paused';
+    expect(isOn('Modes Paused')).toBe(false);
+    expect(isOn('Guest Mode')).toBe(true);
+    const changed = vi.fn();
+    guestMode.subscribeAttribute(OnOff, 'onOff', changed);
+    await getSwitch('Plain').invokeBehaviorCommand(OnOff, 'on');
+    await pauseSwitch.invokeBehaviorCommand(OnOff, 'on');
+
+    const onWithTimedOff = { onOffControl: { acceptOnlyWhenOn: false }, onTime: 2, offWaitTime: 0 };
+    await expect(guestMode.invokeBehaviorCommand(OnOff, 'off')).rejects.toThrow(refusal);
+    await expect(guestMode.invokeBehaviorCommand(OnOff, 'toggle')).rejects.toThrow(refusal);
+    await expect(guestMode.invokeBehaviorCommand(OnOff, 'onWithTimedOff', onWithTimedOff)).rejects.toThrow(refusal);
+    expect(isOn('Plain')).toBe(true);
+    await vi.waitFor(() => expect(isOn('Plain')).toBe(false), { timeout: 5000 });
+    await expect(getSwitch('Plain').invokeBehaviorCommand(OnOff, 'on')).rejects.toThrow(refusal);
+    await waitPastAutoOff();
+    expect(isOn('Plain')).toBe(false);
+    expect(isOn('Guest Mode')).toBe(true);
+    expect(isContactClosed()).toBe(false);
+    expect(changed).not.toHaveBeenCalled();
+    // A switch in no group is not paused.
+    await getSwitch('Front Door').invokeBehaviorCommand(OnOff, 'on');
+    expect(isOn('Front Door')).toBe(true);
+    await vi.waitFor(() => expect(isOn('Front Door')).toBe(false), { timeout: 5000 });
+  });
+
+  test('should still be paused after a restart, until the pause switch is turned off', async () => {
+    const { groups, switches } = platform.config as VirtualDevicesPlatformConfig;
+    await platform.onShutdown('restart');
+    await stopServerNode();
+    await createServerNode(6300);
+    await startServerNode();
+    platform = initializePlugin(matterbridge, log, createConfig({ groups, switches, unregisterOnShutdown: true }));
+    addMatterbridge(platform);
+    await platform.onStart('restart');
+    await platform.onConfigure();
+    expect(isOn('Modes Paused')).toBe(true);
+    expect(isOn('Guest Mode')).toBe(true);
+    expect(isContactClosed()).toBe(false);
+    await expect(getSwitch('Guest Mode').invokeBehaviorCommand(OnOff, 'off')).rejects.toThrow('The switch is paused');
+
+    await getSwitch('Modes Paused').invokeBehaviorCommand(OnOff, 'off');
+    expect(isOn('Guest Mode')).toBe(true);
+    await getSwitch('Guest Mode').invokeBehaviorCommand(OnOff, 'off');
+    await vi.waitFor(() => expect(isContactClosed()).toBe(true));
   });
 
   test('should give a sensor that comes back after it was taken away a new endpoint id, and leave the others theirs', async () => {
