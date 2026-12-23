@@ -21,8 +21,6 @@
  * limitations under the License.
  */
 
-import { randomUUID } from 'node:crypto';
-
 import type { BasePlatformConfig } from 'matterbridge';
 import { isValidArray, isValidBoolean, isValidNumber, isValidObject, isValidString } from 'matterbridge/utils';
 
@@ -38,30 +36,15 @@ import {
   type SwitchSettings,
 } from './switchRules.js';
 
-/** The longest id of a switch, in characters. */
-const maxIdLength = 64;
-
 /** The configuration of the platform, as Matterbridge stores it. */
 export type VirtualDevicesPlatformConfig = BasePlatformConfig & {
-  /** Each a `SwitchConfig`, or what an edit by hand left there: see `parseDeviceConfigs`. */
+  /** Each a `SwitchSettings`, or what an edit by hand left there: see `parseDeviceConfigs`. */
   switches?: unknown[];
 };
 
-/** A virtual switch, with every setting valid. */
-export interface SwitchConfig extends SwitchSettings {
-  /** What the switch is known by in Matter, whatever its name: its first name, or a UUID when another switch has that one. */
-  id: string;
-}
-
-/** A switch as it is stored, valid or not, for the setup page to show and correct. */
-export interface StoredSwitch extends SwitchSettings {
-  /** Left out for a switch that has none of its own yet: it gets one when it is saved. */
-  id?: string;
-}
-
 /** The virtual devices of a configuration, by kind, each with every setting valid and a name no other one has. */
 export interface DeviceConfigs {
-  switches: SwitchConfig[];
+  switches: SwitchSettings[];
 }
 
 /**
@@ -165,12 +148,12 @@ function claimName(value: unknown, kind: string, position: number, names: Set<st
 /**
  * Take away each sensor whose name another device has, since Matterbridge does not register two devices of one name
  *
- * @param {SwitchConfig[]} switches The switches.
+ * @param {SwitchSettings[]} switches The switches.
  * @param {Set<string>} names The names of the devices of every kind, which the names of the sensors are added to.
  * @param {(message: string) => void} warn Reports each sensor taken away.
- * @returns {SwitchConfig[]} The switches, in the same order.
+ * @returns {SwitchSettings[]} The switches, in the same order.
  */
-function withoutSensorNameClashes(switches: SwitchConfig[], names: Set<string>, warn: (message: string) => void): SwitchConfig[] {
+function withoutSensorNameClashes(switches: SwitchSettings[], names: Set<string>, warn: (message: string) => void): SwitchSettings[] {
   return switches.map((config) => {
     if (config.sensor === 'none') return config;
     const sensorName = getSensorName(config.name);
@@ -194,58 +177,25 @@ function readEntries(value: unknown): Record<string, unknown>[] {
 }
 
 /**
- * Read the id of each switch
- *
- * A switch without an id, as one added by hand, is known by its name.
- *
- * Edge cases:
- *  - no id, and a name that is the id of another switch, which had that name before -> undefined
- *  - the id of a switch before it -> undefined
- *
- * @param {Record<string, unknown>[]} entries The configured switches.
- * @returns {(string | undefined)[]} The id of each, in the same order.
- */
-function readIds(entries: Record<string, unknown>[]): (string | undefined)[] {
-  const ownIds = entries.map((entry) => (isValidString(entry.id, 1, maxIdLength) ? entry.id : undefined));
-  const claimed = new Set<string>();
-  return entries.map((entry, index) => {
-    const name = readName(entry.name);
-    const id = ownIds[index] ?? (name === '' || ownIds.includes(name) ? undefined : name);
-    const isFree = id !== undefined && !claimed.has(id);
-    if (isFree) claimed.add(id);
-    return isFree ? id : undefined;
-  });
-}
-
-/**
  * Read the virtual switches from the configuration
  *
  * Edge cases:
  *  - no list -> no switches
  *  - a switch without a valid name of its own -> left out, with a warning: see `claimName`
- *  - a switch without an id of its own -> left out, with a warning: see `readIds`
  *  - a switch that does not say whether it turns itself off -> it does
  *
  * @param {unknown} value The configured list.
  * @param {Set<string>} names The names of the devices so far, which those of the switches are added to.
  * @param {(message: string) => void} warn Reports each switch left out and each value replaced.
- * @returns {SwitchConfig[]} The valid switches, in the configured order.
+ * @returns {SwitchSettings[]} The valid switches, in the configured order.
  */
-function parseSwitchConfigs(value: unknown, names: Set<string>, warn: (message: string) => void): SwitchConfig[] {
+function parseSwitchConfigs(value: unknown, names: Set<string>, warn: (message: string) => void): SwitchSettings[] {
   if (value !== undefined && !isValidArray(value)) warn('The switches in the configuration are not a list: no switch is created');
-  const entries = readEntries(value);
-  const ids = readIds(entries);
-  const switches: SwitchConfig[] = [];
-  for (const [index, entry] of entries.entries()) {
+  const switches: SwitchSettings[] = [];
+  for (const [index, entry] of readEntries(value).entries()) {
     const name = claimName(entry.name, 'switch', index + 1, names, warn);
     if (name === undefined) continue;
-    const id = ids[index];
-    if (id === undefined) {
-      warn(`The switch "${name}" has the id of another switch, or a name another switch had before: it is left out until the switches are saved in the setup page`);
-      continue;
-    }
     switches.push({
-      id,
       name,
       autoOff: parseAutoOff(entry.autoOff, name, warn),
       autoOffAfterInSeconds: parseAutoOffTime(entry.autoOffAfterInSeconds, name, warn),
@@ -259,45 +209,17 @@ function parseSwitchConfigs(value: unknown, names: Set<string>, warn: (message: 
  * Read the stored switches for the setup page, with those the plugin leaves out, so that they can be corrected
  *
  * @param {unknown} value The configured list.
- * @returns {StoredSwitch[]} The switches, in the configured order. A setting that is not valid has the value the plugin uses for it.
+ * @returns {SwitchSettings[]} The switches, in the configured order. A setting that is not valid has the value the plugin uses for it.
  */
-export function readStoredSwitches(value: unknown): StoredSwitch[] {
-  const entries = readEntries(value);
-  const ids = readIds(entries);
-  return entries.map((entry, index) => {
-    const id = ids[index];
+export function readStoredSwitches(value: unknown): SwitchSettings[] {
+  return readEntries(value).map((entry) => {
     const name = readName(entry.name);
     return {
-      ...(id === undefined ? {} : { id }),
       name,
       autoOff: parseAutoOff(entry.autoOff, name),
       autoOffAfterInSeconds: parseAutoOffTime(entry.autoOffAfterInSeconds, name),
       sensor: parseSensorType(entry.sensor, name),
     };
-  });
-}
-
-/**
- * Give each switch that is about to be stored an id
- *
- * A switch keeps the id it is stored with, so that it stays the same device under a new name. A new one is known by its
- * name, as one added by hand is, unless that is the id of another switch.
- *
- * @param {readonly StoredSwitch[]} switches The switches to store.
- * @param {ReadonlySet<string>} storedIds The ids of the switches stored so far. Any other id is not taken over.
- * @returns {SwitchConfig[]} The switches, in the same order.
- */
-export function assignIds(switches: readonly StoredSwitch[], storedIds: ReadonlySet<string>): SwitchConfig[] {
-  const used = new Set<string>();
-  const kept = switches.map(({ id }) => {
-    const isKept = id !== undefined && storedIds.has(id) && !used.has(id);
-    if (isKept) used.add(id);
-    return isKept ? id : undefined;
-  });
-  return switches.map((config, index) => {
-    const id = kept[index] ?? (used.has(config.name) ? randomUUID() : config.name);
-    used.add(id);
-    return { ...config, id };
   });
 }
 

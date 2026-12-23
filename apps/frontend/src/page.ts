@@ -58,6 +58,25 @@ function refresh(): void {
   document.getElementById('save-bar')?.replaceWith(saveBar());
 }
 
+function nameField(row: Row): HTMLElement {
+  if (row.isNameFixed) return h('span', { class: 'name fixed' }, row.name);
+  return h('input', {
+    'type': 'text',
+    'id': `name-${row.key}`,
+    'class': 'name',
+    'value': row.name,
+    'placeholder': 'Name in your Matter apps',
+    'autocomplete': 'off',
+    'disabled': view.isBusy,
+    'aria-label': 'Name',
+    'aria-describedby': `problem-${row.key}`,
+    'oninput': (event: Event) => {
+      row.name = (event.target as HTMLInputElement).value;
+      refresh();
+    },
+  });
+}
+
 function switchRow(row: Row): HTMLElement {
   const label = row.name === '' ? 'new switch' : row.name;
   const seconds = h('input', {
@@ -78,26 +97,7 @@ function switchRow(row: Row): HTMLElement {
   return h(
     'tr',
     {},
-    h(
-      'td',
-      { class: 'name-cell' },
-      h('input', {
-        'type': 'text',
-        'id': `name-${row.key}`,
-        'class': 'name',
-        'value': row.name,
-        'placeholder': 'Name in your Matter apps',
-        'autocomplete': 'off',
-        'disabled': view.isBusy,
-        'aria-label': 'Name',
-        'aria-describedby': `problem-${row.key}`,
-        'oninput': (event: Event) => {
-          row.name = (event.target as HTMLInputElement).value;
-          refresh();
-        },
-      }),
-      h('p', { id: `problem-${row.key}`, class: 'row-problem problem-text' }),
-    ),
+    h('td', { class: 'name-cell' }, nameField(row), h('p', { id: `problem-${row.key}`, class: 'row-problem problem-text' })),
     h(
       'td',
       {},

@@ -45,11 +45,7 @@ describe('virtual devices when the Matter node is reset to factory defaults', ()
     await createTestEnvironment();
     await createServerNode(6320);
     await startServerNode();
-    [sensor, virtualSwitch] = createDevices(
-      { switches: [{ id: 'Doorbell', name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 0.3, sensor: 'motion' }] },
-      0xfff1,
-      new EndpointIds(),
-    );
+    [sensor, virtualSwitch] = createDevices({ switches: [{ name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 0.3, sensor: 'motion' }] }, 0xfff1, new EndpointIds());
     for (const { endpoint } of [sensor, virtualSwitch]) expect(await addDevice(aggregator, endpoint)).toBe(true);
   });
 

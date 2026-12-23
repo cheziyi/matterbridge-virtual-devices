@@ -24,9 +24,9 @@ describe('handleSetupRequest', () => {
   });
 
   test('should store valid switches', () => {
-    const gate = { id: 'Gate', name: 'Gate', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
+    const gate = { name: 'Gate', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
     expect(handleSetupRequest(platform, 'POST', 'switches', { revision: 'now', switches: [gate, { name: ' Door ' }] })).toEqual({ ok: true, state });
-    expect(platform.saveSwitches).toHaveBeenCalledWith([gate, { ...gate, id: 'Door', name: 'Door' }]);
+    expect(platform.saveSwitches).toHaveBeenCalledWith([gate, { ...gate, name: 'Door' }]);
   });
 
   test.each([

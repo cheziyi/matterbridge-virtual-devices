@@ -49,7 +49,7 @@ In the Matterbridge frontend, click the globe in the row of the plugin on the ho
 
 **Add several** takes a list of names, one on each line. **Duplicate** adds a switch with the same settings. Nothing changes until you click **Save**, which saves the whole list, and the changes reach your Matter apps when you restart Matterbridge.
 
-A switch you rename here stays the same device, with its room and its automations.
+A saved switch keeps its name, by which Matter knows it. For another name, click **Duplicate**, name the new switch and delete the old one. The new switch is a new device in your Matter apps, which has to be put in its room and its automations again. To change only what an app shows, rename the switch in that app.
 
 ### Sensors
 
@@ -79,24 +79,23 @@ The setup page stores the switches in `matterbridge-virtual-devices.config.json`
 {
   "name": "matterbridge-virtual-devices",
   "type": "DynamicPlatform",
-  "switches": [{ "name": "Goodnight" }, { "name": "Doorbell", "autoOffAfterInSeconds": 5, "sensor": "motion" }, { "id": "Guest Mode", "name": "Visitors", "autoOff": false }]
+  "switches": [{ "name": "Goodnight" }, { "name": "Doorbell", "autoOffAfterInSeconds": 5, "sensor": "motion" }, { "name": "Guest Mode", "autoOff": false }]
 }
 ```
 
-| Setting                 | Default  | What it does                                                                                                     |
-| ----------------------- | -------- | ---------------------------------------------------------------------------------------------------------------- |
-| `name`                  |          | The name, which every switch needs                                                                               |
-| `id`                    | The name | What the switch is known by, whatever its name. The setup page adds it. A switch with another id is a new device |
-| `autoOff`               | `true`   | Whether the switch turns itself off                                                                              |
-| `autoOffAfterInSeconds` | `1`      | How long it stays on, in seconds                                                                                 |
-| `sensor`                | `none`   | `none`, `motion` or `contact`                                                                                    |
+| Setting                 | Default | What it does                                                |
+| ----------------------- | ------- | ----------------------------------------------------------- |
+| `name`                  |         | The name, which every switch needs, and what it is known by |
+| `autoOff`               | `true`  | Whether the switch turns itself off                         |
+| `autoOffAfterInSeconds` | `1`     | How long it stays on, in seconds                            |
+| `sensor`                | `none`  | `none`, `motion` or `contact`                               |
 
 ## Good to know
 
 - **A switch appears as an outlet**, the on/off device every Matter app shows. Apple Home can show it as a switch: choose **Show As** in the settings of the accessory.
 - **A second press does not add time.** Turning on a momentary switch that is already on does not make it stay on longer. Turn it off and on again to start the time again.
 - **An app can miss a short press.** If a sensor or an automation does not react to a momentary switch, make the switch stay on for longer.
-- **A name you gave a device in an app can stay.** Some apps keep their own name for a device, and do not take over a new one from the setup page.
+- **The name is the identity of a switch.** A switch renamed in the configuration file is a new device in your Matter apps.
 - **Changing the kind of sensor makes a new device**, from `motion` to `contact` or back.
 - **A device that comes back can be a new one.** If you take a switch or a sensor out of the configuration and add it back later, it can come back as a new device in your Matter apps.
 

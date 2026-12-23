@@ -15,10 +15,10 @@ import { LogLevel } from 'matterbridge/logger';
 import { BooleanState, BridgedDeviceBasicInformation, OccupancySensing, OnOff } from 'matterbridge/matter/clusters';
 import { addMatterbridge, createServerNode, createTestEnvironment, getMatterbridge, log, setupTest, startServerNode, stopServerNode } from 'matterbridge/test-utils/vitest';
 
-import type { SwitchConfig } from '../src/config.js';
 import { getSwitchSerial } from '../src/devices/virtualSwitch.js';
 import initializePlugin, { VirtualDevicesPlatform, type VirtualDevicesPlatformConfig } from '../src/module.js';
 import type { SetupState } from '../src/setup/setupApi.js';
+import type { SwitchSettings } from '../src/switchRules.js';
 
 const pluginName = 'matterbridge-virtual-devices';
 const autoOffAfterInSeconds = 0.3;
@@ -273,11 +273,12 @@ describe('VirtualDevicesPlatform', () => {
     expect(isContactClosed()).toBe(false);
   });
 
-  test('should store the switches of the setup page, and keep a renamed one the same device after a restart', async () => {
+  test('should store the switches of the setup page, and create a renamed one as a new device after a restart', async () => {
     const saveConfig = vi.spyOn(platform, 'saveConfig').mockReturnValue();
     const requestRestart = vi.spyOn(platform, 'wssSendRestartRequired').mockReturnValue();
     const identify = (name: string): unknown[] => [getSwitch(name).number, getSwitch(name).uniqueId, getSwitch(name).serialNumber];
-    const before = [identify('Doorbell'), identify('Doorbell Sensor')];
+    const doorbellBefore = identify('Doorbell');
+    const guestModeBefore = [identify('Guest Mode'), identify('Guest Mode Sensor')];
     const { state } = (await platform.onFetch('GET', 'switches')) as { state: SetupState };
     expect(state.needsRestart).toBe(false);
     // The switch that was stored without a name is shown, to be corrected.
@@ -293,14 +294,13 @@ describe('VirtualDevicesPlatform', () => {
     expect(saved.needsRestart).toBe(false);
     expect(requestRestart).not.toHaveBeenCalled();
 
-    // One renamed, and a new one with the name it had.
-    const renamed = await save(saved.revision, [{ ...doorbell, name: 'Front Door' }, guestMode, plain, { name: 'Doorbell' }]);
+    // One renamed.
+    const renamed = await save(saved.revision, [{ ...doorbell, name: 'Front Door' }, guestMode, plain]);
     expect(renamed.needsRestart).toBe(true);
     expect(requestRestart).toHaveBeenCalledTimes(1);
     expect(saveConfig).toHaveBeenLastCalledWith(platform.config);
-    const switches = platform.config.switches as SwitchConfig[];
-    expect(switches.map(({ id }) => id)).toEqual(['Doorbell', 'Guest Mode', 'Plain', expect.stringMatching(/^[0-9a-f-]{36}$/)]);
-    expect(getSwitch('Doorbell').getAttribute(BridgedDeviceBasicInformation, 'nodeLabel')).toBe('Doorbell');
+    const switches = platform.config.switches as SwitchSettings[];
+    expect(switches).toEqual([{ ...doorbell, name: 'Front Door' }, guestMode, plain]);
 
     // The config editor sends back the switches it loaded before: they are stored again as they are.
     saveConfig.mockClear();
@@ -320,31 +320,30 @@ describe('VirtualDevicesPlatform', () => {
     addMatterbridge(platform);
     await platform.onStart('restart');
     await platform.onConfigure();
-    expect([identify('Front Door'), identify('Front Door Sensor')]).toEqual(before);
-    expect(getSwitch('Front Door').getAttribute(BridgedDeviceBasicInformation, 'nodeLabel')).toBe('Front Door');
-    expect(getSwitch('Front Door Sensor').getAttribute(BridgedDeviceBasicInformation, 'nodeLabel')).toBe('Front Door Sensor');
-    expect(getSwitch('Doorbell').uniqueId).not.toBe(before[0][1]);
+    expect([identify('Guest Mode'), identify('Guest Mode Sensor')]).toEqual(guestModeBefore);
+    for (const [index, value] of identify('Front Door').entries()) expect(value).not.toBe(doorbellBefore[index]);
+    expect(platform.getDevices().map((device) => device.deviceName)).not.toContain('Doorbell');
     expect(platform.getSetupState().needsRestart).toBe(false);
   });
 
   test('should give a sensor that comes back after it was taken away a new endpoint id, and leave the others theirs', async () => {
-    const sensorSerial = `${getSwitchSerial('Doorbell')}-M`;
+    const sensorSerial = `${getSwitchSerial('Front Door')}-M`;
     const idsOf = (): string[] => platform.getDevices().map((device) => device.id);
     expect(idsOf()).toContain(sensorSerial);
 
     for (const sensor of ['none', 'motion']) {
       await platform.onShutdown('restart');
-      const switches = [{ name: 'Doorbell', autoOffAfterInSeconds, sensor }];
+      const switches = [{ name: 'Front Door', autoOffAfterInSeconds, sensor }];
       platform = initializePlugin(matterbridge, log, createConfig({ switches, unregisterOnShutdown: true }));
       addMatterbridge(platform);
       await platform.onStart('restart');
       await platform.onConfigure();
     }
-    expect(idsOf()).toEqual([`${sensorSerial}-1`, getSwitchSerial('Doorbell')]);
+    expect(idsOf()).toEqual([`${sensorSerial}-1`, getSwitchSerial('Front Door')]);
   });
 
   test('should stop the timers when shut down, and start no other one', async () => {
-    const endpoint = getSwitch('Doorbell');
+    const endpoint = getSwitch('Front Door');
     const setCluster = vi.spyOn(endpoint, 'setCluster');
     // The devices stay in Matter until it stops, and still take commands.
     platform.config.unregisterOnShutdown = false;

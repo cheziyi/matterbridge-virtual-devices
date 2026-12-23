@@ -9,11 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - [setup]: Add a setup page, with one line for each switch, a search, a way to add a list of names at once, and what is wrong with a switch shown as you type. Open it from the row of the plugin on the home page of Matterbridge.
-- [switches]: Keep a switch the same device when it is renamed in the setup page, with its room and its automations. The switches you have stay the devices they are.
 
 ### Changed
 
-- [config]: The switches are no longer in the config editor of Matterbridge: the setup page replaces it. The configuration file stays valid.
+- [config]: The switches are no longer in the config editor of Matterbridge: the setup page replaces it. The configuration file stays as it is, and the switches you have stay the devices they are.
 
 ## [0.1.0] - 2026-12-23
 

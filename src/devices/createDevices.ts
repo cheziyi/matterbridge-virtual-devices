@@ -34,21 +34,15 @@ import { getSwitchSerial, VirtualSwitch } from './virtualSwitch.js';
  * This is the only place that knows both. Any device that is on or off can have such a sensor.
  *
  * @param {OnOffSource} source The device to follow.
- * @param {{ id: string; name: string; sensor: SensorType }} config The id and the name of that device, and the sensor it has.
+ * @param {{ name: string; sensor: SensorType }} config The name of that device, and the sensor it has.
  * @param {string} baseSerial The serial number of that device, which the one of the sensor starts with.
  * @param {number} vendorId The vendor id of the bridge.
  * @param {EndpointIds} ids Gives each endpoint its id.
  * @returns {VirtualDevice[]} The sensor, or nothing for a device without one.
  */
-function createLinkedSensor(
-  source: OnOffSource,
-  config: { id: string; name: string; sensor: SensorType },
-  baseSerial: string,
-  vendorId: number,
-  ids: EndpointIds,
-): VirtualDevice[] {
+function createLinkedSensor(source: OnOffSource, config: { name: string; sensor: SensorType }, baseSerial: string, vendorId: number, ids: EndpointIds): VirtualDevice[] {
   if (config.sensor === 'none') return [];
-  const sensor = new VirtualSensor(config.sensor, { name: getSensorName(config.name), stableName: getSensorName(config.id) }, baseSerial, vendorId, ids);
+  const sensor = new VirtualSensor(config.sensor, getSensorName(config.name), baseSerial, vendorId, ids);
   source.onChange(async (isOn) => sensor.setDetected(isOn));
   return [sensor];
 }
@@ -64,6 +58,6 @@ function createLinkedSensor(
 export function createDevices(configs: DeviceConfigs, vendorId: number, ids: EndpointIds): VirtualDevice[] {
   return configs.switches.flatMap((config) => {
     const virtualSwitch = new VirtualSwitch(config, vendorId, ids);
-    return [...createLinkedSensor(virtualSwitch, config, getSwitchSerial(config.id), vendorId, ids), virtualSwitch];
+    return [...createLinkedSensor(virtualSwitch, config, getSwitchSerial(config.name), vendorId, ids), virtualSwitch];
   });
 }

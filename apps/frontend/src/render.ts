@@ -50,13 +50,13 @@ export function render(): void {
 }
 
 /**
- * Go to the name of a switch, with its text selected
+ * Go to the name of a switch, or to its time when the name is fixed, with the text selected
  *
  * @param {number} key The key of its row.
  * @returns {void}
  */
 export function focusName(key: number): void {
-  const input = document.getElementById(`name-${key}`);
+  const input = document.getElementById(`name-${key}`) ?? document.getElementById(`seconds-${key}`);
   if (!(input instanceof HTMLInputElement)) return;
   input.focus({ preventScroll: true });
   input.select();

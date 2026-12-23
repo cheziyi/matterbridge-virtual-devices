@@ -28,11 +28,12 @@ import { createHash } from 'node:crypto';
 import { MatterbridgeDynamicPlatform, type PlatformConfig, type PlatformMatterbridge } from 'matterbridge';
 import type { AnsiLogger, LogLevel } from 'matterbridge/logger';
 
-import { assignIds, type DeviceConfigs, parseDeviceConfigs, readStoredSwitches, type StoredSwitch, type VirtualDevicesPlatformConfig } from './config.js';
+import { type DeviceConfigs, parseDeviceConfigs, readStoredSwitches, type VirtualDevicesPlatformConfig } from './config.js';
 import { createDevices } from './devices/createDevices.js';
 import { EndpointIds } from './devices/endpointIds.js';
 import type { VirtualDevice } from './devices/virtualDevice.js';
 import { handleSetupRequest, type SetupPlatform, type SetupState } from './setup/setupApi.js';
+import type { SwitchSettings } from './switchRules.js';
 
 /** The key the endpoint ids of the devices are stored under. */
 const endpointIdsKey = 'endpointIds';
@@ -155,12 +156,11 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
    *
    * The running devices are left alone: Matter apps take a device that goes and comes back meanwhile for a new one.
    *
-   * @param {StoredSwitch[]} switches All the switches, each valid.
+   * @param {SwitchSettings[]} switches All the switches, each valid.
    * @returns {void}
    */
-  saveSwitches(switches: StoredSwitch[]): void {
-    const storedIds = new Set(readStoredSwitches(this.storedSwitches).flatMap(({ id }) => id ?? []));
-    this.storeSwitches(assignIds(switches, storedIds));
+  saveSwitches(switches: SwitchSettings[]): void {
+    this.storeSwitches(switches);
     const { needsRestart } = this.getSetupState();
     this.log.notice(`Saved ${switches.length} switches${needsRestart ? ': restart Matterbridge to apply the changes' : ''}`);
     if (needsRestart) this.wssSendRestartRequired();

@@ -251,6 +251,12 @@ td .button {
   min-width: 10rem;
 }
 
+.name.fixed {
+  display: block;
+  padding: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
 .name-cell {
   width: 100%;
 }

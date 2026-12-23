@@ -24,24 +24,24 @@
 import { type MatterbridgeEndpoint, onOffPlugInUnit } from 'matterbridge';
 import { OnOff } from 'matterbridge/matter/clusters';
 
-import type { SwitchConfig } from '../config.js';
+import type { SwitchSettings } from '../switchRules.js';
 import type { EndpointIds } from './endpointIds.js';
 import { createSerial, createVirtualEndpoint, type OnOffListener, type OnOffSource, subscribeAcrossResets, type VirtualDevice } from './virtualDevice.js';
 
 /**
  * Get the serial number of a switch
  *
- * @param {string} id The id of the switch.
+ * @param {string} name The name of the switch.
  * @returns {string} The serial number, such as `VS-0123456789abcdef`.
  */
-export function getSwitchSerial(id: string): string {
-  return createSerial('VS', id);
+export function getSwitchSerial(name: string): string {
+  return createSerial('VS', name);
 }
 
 /** A virtual switch: an outlet, the on/off device type every Matter app shows, and the timer that turns it off. */
 export class VirtualSwitch implements VirtualDevice, OnOffSource {
   readonly endpoint: MatterbridgeEndpoint;
-  private readonly config: SwitchConfig;
+  private readonly config: SwitchSettings;
   private readonly listeners: OnOffListener[] = [];
   private offTimer: NodeJS.Timeout | undefined;
   private isDisposed = false;
@@ -49,16 +49,15 @@ export class VirtualSwitch implements VirtualDevice, OnOffSource {
   /**
    * Create the switch and its endpoint, off until Matter restores its last state
    *
-   * @param {SwitchConfig} config The switch.
+   * @param {SwitchSettings} config The switch.
    * @param {number} vendorId The vendor id of the bridge.
    * @param {EndpointIds} ids Gives the endpoint its id.
    */
-  constructor(config: SwitchConfig, vendorId: number, ids: EndpointIds) {
+  constructor(config: SwitchSettings, vendorId: number, ids: EndpointIds) {
     this.config = config;
     this.endpoint = createVirtualEndpoint(onOffPlugInUnit, {
       name: config.name,
-      stableName: config.id,
-      serial: getSwitchSerial(config.id),
+      serial: getSwitchSerial(config.name),
       productName: 'Virtual Switch',
       vendorId,
       ids,

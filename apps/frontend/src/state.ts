@@ -22,15 +22,15 @@
  */
 
 import { defaultAutoOffInSeconds, findSwitchProblems, type SensorType, type SwitchSettings } from '../../../src/switchRules.js';
-import type { SetupState, StoredSwitch } from './api.js';
+import type { SetupState } from './api.js';
 
 /** One switch as it is on the page. */
 export interface Row {
   /** Tells the rows apart on the page, whatever their names. */
   key: number;
-  /** What the plugin knows the switch by: left out for a new one. */
-  id?: string;
   name: string;
+  /** Whether the switch is stored under its name, which tells it apart in Matter: another name would be another device. */
+  isNameFixed: boolean;
   autoOff: boolean;
   /** The time as it was typed. */
   seconds: string;
@@ -81,18 +81,24 @@ function parseSeconds(text: string): number {
  */
 export function createRow(settings: Partial<Omit<Row, 'key'>> = {}): Row {
   lastKey += 1;
-  return { name: '', autoOff: true, seconds: String(defaultAutoOffInSeconds), sensor: 'none', ...settings, key: lastKey };
+  return { name: '', isNameFixed: false, autoOff: true, seconds: String(defaultAutoOffInSeconds), sensor: 'none', ...settings, key: lastKey };
 }
 
 /**
  * Show the switches as the plugin has them, and forget every change
+ *
+ * A stored name that is not valid, or that a switch before it has, belongs to no device yet and can still be corrected.
  *
  * @param {SetupState} setup What the plugin sent.
  * @returns {void}
  */
 export function showStored(setup: SetupState): void {
   view.setup = setup;
-  view.rows = setup.switches.map(({ autoOffAfterInSeconds, ...settings }) => createRow({ ...settings, seconds: String(autoOffAfterInSeconds) }));
+  // Without a time and a sensor, only the name can be wrong.
+  const nameProblems = findSwitchProblems(setup.switches.map((settings) => ({ ...settings, autoOff: false, sensor: 'none' })));
+  view.rows = setup.switches.map(({ autoOffAfterInSeconds, ...settings }, index) =>
+    createRow({ ...settings, isNameFixed: nameProblems[index] === undefined, seconds: String(autoOffAfterInSeconds) }),
+  );
   view.loaded = new Map(view.rows.map((row) => [row.key, describe(row)]));
 }
 
@@ -100,27 +106,30 @@ export function showStored(setup: SetupState): void {
  * Read a row as the plugin takes it
  *
  * @param {Row} row The row.
- * @returns {StoredSwitch} The switch. A time that is not used is the default one when it is not valid.
+ * @returns {SwitchSettings} The switch. A time that is not used is the default one when it is not valid.
  */
-export function toSwitch(row: Row): StoredSwitch {
+export function toSwitch(row: Row): SwitchSettings {
   const seconds = parseSeconds(row.seconds);
-  const settings: SwitchSettings = {
+  return {
     name: row.name.trim(),
     autoOff: row.autoOff,
     autoOffAfterInSeconds: !row.autoOff && Number.isNaN(seconds) ? defaultAutoOffInSeconds : seconds,
     sensor: row.sensor,
   };
-  return row.id === undefined ? settings : { id: row.id, ...settings };
 }
 
 /**
  * Tell what is wrong with the rows, by the plugin's own rules
  *
+ * Of two switches with one name, the later one is wrong. Those whose name is fixed go first, so that it is one that can
+ * be corrected.
+ *
  * @returns {Map<number, string>} What is wrong with each row that is not valid, by its key.
  */
 export function findProblems(): Map<number, string> {
-  const problems = findSwitchProblems(view.rows.map(toSwitch));
-  return new Map(view.rows.flatMap((row, index) => (problems[index] === undefined ? [] : [[row.key, problems[index]]])));
+  const rows = [...view.rows.filter((row) => row.isNameFixed), ...view.rows.filter((row) => !row.isNameFixed)];
+  const problems = findSwitchProblems(rows.map(toSwitch));
+  return new Map(rows.flatMap((row, index) => (problems[index] === undefined ? [] : [[row.key, problems[index]]])));
 }
 
 /**

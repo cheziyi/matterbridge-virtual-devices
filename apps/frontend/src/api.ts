@@ -24,7 +24,6 @@
 import type { SetupReplies, SetupReply } from '../../../src/setup/setupApi.js';
 
 // The types are the plugin's own, so the page and the plugin cannot drift apart.
-export type { StoredSwitch } from '../../../src/config.js';
 export type { SetupState } from '../../../src/setup/setupApi.js';
 
 /** A request the plugin serves, by its method and its path after `api/`. */
@@ -50,7 +49,8 @@ export async function api<R extends Route>(route: R, body?: unknown): Promise<Re
     }
     const response = await fetch(new URL(`api/${path}`, document.baseURI), init);
     if (response.status === 503) return { ok: false, error: 'The plugin is not running. Start it in Matterbridge, then try again.' };
-    if (response.status === 401) return { ok: false, error: 'Matterbridge wants you to sign in first. Open its home page, then this page from the row of the plugin.' };
+    if (response.status === 401)
+      return { ok: false, error: 'Matterbridge answers only while its home page is open. Open it in another tab, and sign in if it asks, then try again here.' };
     if (response.status === 413) return { ok: false, error: 'There are too many switches for Matterbridge to take at once.' };
     const reply = (await response.json()) as Reply<R> | { error?: string };
     if ('ok' in reply) return reply;

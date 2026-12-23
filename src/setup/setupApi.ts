@@ -23,13 +23,13 @@
 
 import { isValidArray, isValidObject } from 'matterbridge/utils';
 
-import { readStoredSwitches, type StoredSwitch } from '../config.js';
-import { findSwitchProblems } from '../switchRules.js';
+import { readStoredSwitches } from '../config.js';
+import { findSwitchProblems, type SwitchSettings } from '../switchRules.js';
 
 /** What the setup page shows of the plugin. */
 export interface SetupState {
   /** The stored switches, those the plugin leaves out included. */
-  switches: StoredSwitch[];
+  switches: SwitchSettings[];
   /** Changes whenever the stored switches do: a page that was loaded before cannot save over them. */
   revision: string;
   /** Whether the stored switches reach Matter at the next start of Matterbridge. */
@@ -48,7 +48,7 @@ export type SetupReply = ({ ok: true } & SetupReplies[keyof SetupReplies]) | { o
 /** The part of the platform the setup page reaches. */
 export interface SetupPlatform {
   getSetupState: () => SetupState;
-  saveSwitches: (switches: StoredSwitch[]) => void;
+  saveSwitches: (switches: SwitchSettings[]) => void;
 }
 
 /**
