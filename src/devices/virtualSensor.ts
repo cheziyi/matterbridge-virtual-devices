@@ -24,6 +24,7 @@
 import { contactSensor, type MatterbridgeEndpoint, occupancySensor } from 'matterbridge';
 import { BooleanState, OccupancySensing } from 'matterbridge/matter/clusters';
 
+import type { EndpointIds } from './endpointIds.js';
 import { createVirtualEndpoint, type DeviceIdentity, type VirtualDevice } from './virtualDevice.js';
 
 /** What a virtual sensor detects. */
@@ -46,10 +47,11 @@ export class VirtualSensor implements VirtualDevice {
    * @param {string} name The name of the sensor.
    * @param {string} baseSerial What its serial number starts with, which the letter of its type follows.
    * @param {number} vendorId The vendor id of the bridge.
+   * @param {EndpointIds} ids Gives the endpoint its id.
    */
-  constructor(type: VirtualSensorType, name: string, baseSerial: string, vendorId: number) {
+  constructor(type: VirtualSensorType, name: string, baseSerial: string, vendorId: number, ids: EndpointIds) {
     this.type = type;
-    const identity: Omit<DeviceIdentity, 'serial' | 'productName'> = { name, vendorId };
+    const identity: Omit<DeviceIdentity, 'serial' | 'productName'> = { name, vendorId, ids };
     this.endpoint =
       type === 'motion'
         ? createVirtualEndpoint(occupancySensor, { ...identity, serial: `${baseSerial}-M`, productName: 'Virtual Motion Sensor' }).createDefaultOccupancySensingClusterServer(false)

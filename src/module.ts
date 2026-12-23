@@ -28,7 +28,11 @@ import type { AnsiLogger, LogLevel } from 'matterbridge/logger';
 
 import { type DeviceConfigs, parseDeviceConfigs, type VirtualDevicesPlatformConfig } from './config.js';
 import { createDevices } from './devices/createDevices.js';
+import { EndpointIds } from './devices/endpointIds.js';
 import type { VirtualDevice } from './devices/virtualDevice.js';
+
+/** The key the endpoint ids of the devices are stored under. */
+const endpointIdsKey = 'endpointIds';
 
 /** The oldest version of Matterbridge the plugin works with. */
 const requiredMatterbridgeVersion = '3.10.10';
@@ -74,9 +78,14 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform {
 
     await this.ready;
 
-    this.devices = createDevices(this.deviceConfigs, this.matterbridge.aggregatorVendorId);
+    const ids = new EndpointIds(await this.context?.get(endpointIdsKey));
+    this.devices = createDevices(this.deviceConfigs, this.matterbridge.aggregatorVendorId, ids);
+    await this.context?.set(endpointIdsKey, ids.toStore());
     if (this.devices.length === 0) this.log.warn('No virtual devices to create: add one in the plugin configuration');
     for (const device of this.devices) await this.registerDevice(device.endpoint);
+    // Before Matter is running: it does not store what a sensor detects, and Matterbridge calls onConfigure half a minute
+    // later. Until then the sensor of a switch that is on would detect nothing, and trip again at every restart.
+    for (const device of this.devices) await device.configure?.();
 
     this.log.info(`Platform ${this.config.name} started successfully`);
   }

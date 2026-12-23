@@ -6,6 +6,7 @@
 
 import type { SwitchConfig } from '../../src/config.js';
 import { createDevices } from '../../src/devices/createDevices.js';
+import { EndpointIds } from '../../src/devices/endpointIds.js';
 
 const vendorId = 0xfff1;
 const doorbell: SwitchConfig = { name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
@@ -17,7 +18,12 @@ const doorbell: SwitchConfig = { name: 'Doorbell', autoOff: true, autoOffAfterIn
  * @returns {unknown[][]} The name, the serial number, the unique id and the product name of each device.
  */
 function getIdentities(config: SwitchConfig): unknown[][] {
-  return createDevices({ switches: [config] }, vendorId).map(({ endpoint }) => [endpoint.deviceName, endpoint.serialNumber, endpoint.uniqueId, endpoint.productName]);
+  return createDevices({ switches: [config] }, vendorId, new EndpointIds()).map(({ endpoint }) => [
+    endpoint.deviceName,
+    endpoint.serialNumber,
+    endpoint.uniqueId,
+    endpoint.productName,
+  ]);
 }
 
 describe('createDevices', () => {

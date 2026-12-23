@@ -29,7 +29,7 @@
         "properties": {
           "name": {
             "title": "Name",
-            "description": "The name of the switch in your Matter apps, at most 32 characters, different for each switch. A switch with a new name is a new device.",
+            "description": "The name of the switch in your Matter apps, at most 32 characters, different for each switch. Accented letters, emoji and other scripts count as 2 to 4 characters each: a switch whose name is too long is left out. A switch with a new name is a new device.",
             "type": "string",
             "minLength": 1,
             "maxLength": 32

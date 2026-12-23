@@ -110,6 +110,24 @@ function parseAutoOffTime(value: unknown, name: string, warn: (message: string) 
 }
 
 /**
+ * Read whether a switch turns itself off
+ *
+ * Edge cases:
+ *  - left out -> it does
+ *  - not true or false -> it does, with a warning
+ *
+ * @param {unknown} value The configured value.
+ * @param {string} name The name of the switch, for the warning.
+ * @param {(message: string) => void} warn Reports a value that was replaced.
+ * @returns {boolean} Whether it turns itself off.
+ */
+function parseAutoOff(value: unknown, name: string, warn: (message: string) => void): boolean {
+  if (isValidBoolean(value)) return value;
+  if (value !== undefined) warn(`The auto off setting of the switch "${name}" is not true or false: the switch turns itself off`);
+  return true;
+}
+
+/**
  * Read which sensor a switch has
  *
  * Edge cases:
@@ -203,7 +221,7 @@ function parseSwitchConfigs(value: unknown, names: Set<string>, warn: (message: 
     if (name === undefined) continue;
     switches.push({
       name,
-      autoOff: isValidBoolean(entry.autoOff) ? entry.autoOff : true,
+      autoOff: parseAutoOff(entry.autoOff, name, warn),
       autoOffAfterInSeconds: parseAutoOffTime(entry.autoOffAfterInSeconds, name, warn),
       sensor: parseSensorType(entry.sensor, name, warn),
     });

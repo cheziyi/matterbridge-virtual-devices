@@ -25,7 +25,8 @@ import { type MatterbridgeEndpoint, onOffPlugInUnit } from 'matterbridge';
 import { OnOff } from 'matterbridge/matter/clusters';
 
 import type { SwitchConfig } from '../config.js';
-import { createSerial, createVirtualEndpoint, type OnOffListener, type OnOffSource, type VirtualDevice } from './virtualDevice.js';
+import type { EndpointIds } from './endpointIds.js';
+import { createSerial, createVirtualEndpoint, type OnOffListener, type OnOffSource, subscribeAcrossResets, type VirtualDevice } from './virtualDevice.js';
 
 /**
  * Get the serial number of a switch
@@ -43,21 +44,27 @@ export class VirtualSwitch implements VirtualDevice, OnOffSource {
   private readonly config: SwitchConfig;
   private readonly listeners: OnOffListener[] = [];
   private offTimer: NodeJS.Timeout | undefined;
+  private isDisposed = false;
 
   /**
    * Create the switch and its endpoint, off until Matter restores its last state
    *
    * @param {SwitchConfig} config The switch.
    * @param {number} vendorId The vendor id of the bridge.
+   * @param {EndpointIds} ids Gives the endpoint its id.
    */
-  constructor(config: SwitchConfig, vendorId: number) {
+  constructor(config: SwitchConfig, vendorId: number, ids: EndpointIds) {
     this.config = config;
-    this.endpoint = createVirtualEndpoint(onOffPlugInUnit, { name: config.name, serial: getSwitchSerial(config.name), productName: 'Virtual Switch', vendorId })
+    this.endpoint = createVirtualEndpoint(onOffPlugInUnit, { name: config.name, serial: getSwitchSerial(config.name), productName: 'Virtual Switch', vendorId, ids })
       // With the Lighting feature, which an outlet must have.
       .createDefaultOnOffClusterServer(false)
       .addRequiredClusters();
     // The attribute, not the commands: it also changes with a toggle, a scene or a write of the plugin itself.
-    this.endpoint.subscribeAttribute(OnOff, 'onOff', (isOn: boolean) => this.handleChange(isOn));
+    subscribeAcrossResets(this.endpoint, () => {
+      // A reset turned the switch off, with nobody to hear it.
+      this.stopTimer();
+      this.endpoint.subscribeAttribute(OnOff, 'onOff', (isOn: boolean) => this.handleChange(isOn));
+    });
   }
 
   /**
@@ -84,11 +91,16 @@ export class VirtualSwitch implements VirtualDevice, OnOffSource {
   }
 
   /**
-   * Stop the timer
+   * Stop the timer for good: Matter still takes commands until it stops, and they start no other one
    *
    * @returns {void}
    */
   dispose(): void {
+    this.isDisposed = true;
+    this.stopTimer();
+  }
+
+  private stopTimer(): void {
     clearTimeout(this.offTimer);
     this.offTimer = undefined;
   }
@@ -98,8 +110,9 @@ export class VirtualSwitch implements VirtualDevice, OnOffSource {
   }
 
   private handleChange(isOn: boolean): void {
+    if (this.isDisposed) return;
     this.endpoint.log.info(`Turned ${isOn ? 'on' : 'off'}`);
-    this.dispose();
+    this.stopTimer();
     void this.notify(isOn);
     if (!isOn || !this.config.autoOff) return;
     this.offTimer = setTimeout(() => {
@@ -114,7 +127,8 @@ export class VirtualSwitch implements VirtualDevice, OnOffSource {
 
   private async turnOff(): Promise<void> {
     try {
-      await this.endpoint.setAttribute(OnOff, 'onOff', false);
+      // An app can turn a switch on for a time of its own, which would go on and cut the next press short.
+      await this.endpoint.setCluster(OnOff, { onOff: false, onTime: 0 });
     } catch (error) {
       this.endpoint.log.error(`Could not turn itself off: ${error instanceof Error ? error.message : String(error)}`);
     }

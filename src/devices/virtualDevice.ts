@@ -25,11 +25,13 @@ import { createHash } from 'node:crypto';
 
 import { bridgedNode, type DeviceTypeDefinition, MatterbridgeEndpoint, powerSource } from 'matterbridge';
 
+import type { EndpointIds } from './endpointIds.js';
+
 /** A virtual device, of any kind. */
 export interface VirtualDevice {
   /** The Matter endpoint to register. */
   readonly endpoint: MatterbridgeEndpoint;
-  /** Brings the state Matter restored in line with the configuration, once the endpoint is active. Left out by a device with nothing to do then. */
+  /** Brings the state Matter restored in line with the configuration. Called twice at a start: once every device is registered, and once Matter is running. Left out by a device with nothing to do then. */
   configure?(): Promise<void>;
   /** Stops the timers. Left out by a device without any. */
   dispose?(): void;
@@ -52,12 +54,38 @@ export interface OnOffSource {
 export interface DeviceIdentity {
   /** The name of the device. */
   name: string;
-  /** The serial number, which is also the endpoint id. */
+  /** The serial number. */
   serial: string;
   /** What the device is, such as `Virtual Switch`: at most 32 bytes. */
   productName: string;
   /** The vendor id of the bridge. */
   vendorId: number;
+  /** Gives the endpoint its id. */
+  ids: EndpointIds;
+}
+
+/**
+ * Subscribe to an endpoint, and again whenever it comes back from a factory reset
+ *
+ * Matter resets the node to factory defaults when its last fabric leaves, such as when the bridge is removed from the
+ * last app it was in. The reset drops what was subscribed on each endpoint and puts its attributes back to their
+ * defaults: without this, a device would do nothing in the next app until Matterbridge is restarted.
+ *
+ * @param {MatterbridgeEndpoint} endpoint The endpoint.
+ * @param {() => void} subscribe Subscribes to it, now and after each reset.
+ * @returns {void}
+ */
+export function subscribeAcrossResets(endpoint: MatterbridgeEndpoint, subscribe: () => void): void {
+  subscribe();
+  let wasReset = false;
+  endpoint.lifecycle.reset.on(() => {
+    wasReset = true;
+  });
+  endpoint.lifecycle.ready.on(() => {
+    if (!wasReset) return;
+    wasReset = false;
+    subscribe();
+  });
 }
 
 /**
@@ -82,8 +110,8 @@ export function createSerial(prefix: string, name: string): string {
  * @returns {MatterbridgeEndpoint} The endpoint. Call `addRequiredClusters` once its own clusters are added.
  */
 export function createVirtualEndpoint(deviceType: DeviceTypeDefinition, identity: DeviceIdentity): MatterbridgeEndpoint {
-  const { name, serial, productName, vendorId } = identity;
-  return new MatterbridgeEndpoint([deviceType, bridgedNode, powerSource], { id: serial })
+  const { name, serial, productName, vendorId, ids } = identity;
+  return new MatterbridgeEndpoint([deviceType, bridgedNode, powerSource], { id: ids.resolve(serial) })
     .createDefaultIdentifyClusterServer()
     .createDefaultBridgedDeviceBasicInformationClusterServer(name, serial, vendorId, 'Matterbridge', productName)
     .createDefaultPowerSourceWiredClusterServer();

@@ -78,14 +78,24 @@ describe('VirtualDevicesPlatform', () => {
   }
 
   /**
+   * Wait
+   *
+   * @param {number} timeInMs How long, in milliseconds.
+   * @returns {Promise<void>} Resolves after the wait.
+   */
+  async function wait(timeInMs: number): Promise<void> {
+    await new Promise((resolve) => {
+      setTimeout(resolve, timeInMs);
+    });
+  }
+
+  /**
    * Wait for longer than the momentary switch stays on
    *
    * @returns {Promise<void>} Resolves after the wait.
    */
   async function waitPastAutoOff(): Promise<void> {
-    await new Promise((resolve) => {
-      setTimeout(resolve, autoOffAfterInSeconds * 1000 * 2);
-    });
+    await wait(autoOffAfterInSeconds * 1000 * 2);
   }
 
   beforeAll(async () => {
@@ -184,13 +194,26 @@ describe('VirtualDevicesPlatform', () => {
   });
 
   test('should start the time again when a momentary switch is turned off and on early', async () => {
-    const timers = vi.spyOn(globalThis, 'clearTimeout');
+    const partOfTime = autoOffAfterInSeconds * 1000 * 0.6;
     await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'on');
+    await wait(partOfTime);
     await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'off');
     expect(isOn('Doorbell')).toBe(false);
-    expect(timers).toHaveBeenCalled();
-    timers.mockRestore();
     await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'toggle');
+    await wait(partOfTime);
+    // The time of the first press is over by now, and that of the second is not.
+    expect(isOn('Doorbell')).toBe(true);
+    await vi.waitFor(() => expect(isOn('Doorbell')).toBe(false), { timeout: 5000 });
+  });
+
+  test('should not have the time an app turned the switch on for cut the next press short', async () => {
+    const onWithTimedOff = { onOffControl: { acceptOnlyWhenOn: false }, onTime: autoOffAfterInSeconds * 10 + 3, offWaitTime: 0 };
+    await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'onWithTimedOff', onWithTimedOff);
+    await vi.waitFor(() => expect(isOn('Doorbell')).toBe(false), { timeout: 5000 });
+    expect(getSwitch('Doorbell').getAttribute(OnOff, 'onTime')).toBe(0);
+    await wait(150);
+    await getSwitch('Doorbell').invokeBehaviorCommand(OnOff, 'on');
+    await wait(autoOffAfterInSeconds * 1000 * 0.8);
     expect(isOn('Doorbell')).toBe(true);
     await vi.waitFor(() => expect(isOn('Doorbell')).toBe(false), { timeout: 5000 });
   });
@@ -212,10 +235,10 @@ describe('VirtualDevicesPlatform', () => {
   test.each([new Error('Not writable'), 'Not writable'])('should log a failure to turn itself off', async (failure) => {
     const endpoint = getSwitch('Doorbell');
     const errorSpy = vi.spyOn(endpoint.log, 'error').mockReturnValue();
-    const setAttribute = vi.spyOn(endpoint, 'setAttribute').mockRejectedValueOnce(failure);
+    const setCluster = vi.spyOn(endpoint, 'setCluster').mockRejectedValueOnce(failure);
     await endpoint.invokeBehaviorCommand(OnOff, 'on');
     await vi.waitFor(() => expect(errorSpy).toHaveBeenCalledWith('Could not turn itself off: Not writable'), { timeout: 5000 });
-    setAttribute.mockRestore();
+    setCluster.mockRestore();
     errorSpy.mockRestore();
     await endpoint.invokeBehaviorCommand(OnOff, 'off');
   });
@@ -236,11 +259,10 @@ describe('VirtualDevicesPlatform', () => {
     platform = initializePlugin(matterbridge, log, { ...platform.config, unregisterOnShutdown: true });
     addMatterbridge(platform);
     await platform.onStart('restart');
-    // Both states come from the storage of Matter, and nothing counts down after a restart.
+    // Right after the start, not half a minute later when Matterbridge configures the platform: the sensors would trip again.
+    expect(isOn('Doorbell')).toBe(false);
     expect(isOn('Guest Mode')).toBe(true);
-    expect(isOn('Doorbell')).toBe(true);
-    await waitPastAutoOff();
-    expect(isOn('Doorbell')).toBe(true);
+    expect(isContactClosed()).toBe(false);
     await platform.onConfigure();
     expect(isOn('Doorbell')).toBe(false);
     expect(isOn('Guest Mode')).toBe(true);
@@ -248,14 +270,34 @@ describe('VirtualDevicesPlatform', () => {
     expect(isContactClosed()).toBe(false);
   });
 
-  test('should stop the timers when shut down', async () => {
+  test('should give a sensor that comes back after it was taken away a new endpoint id, and leave the others theirs', async () => {
+    const sensorSerial = `${getSwitchSerial('Doorbell')}-M`;
+    const idsOf = (): string[] => platform.getDevices().map((device) => device.id);
+    expect(idsOf()).toContain(sensorSerial);
+
+    for (const sensor of ['none', 'motion']) {
+      await platform.onShutdown('restart');
+      const switches = [{ name: 'Doorbell', autoOffAfterInSeconds, sensor }];
+      platform = initializePlugin(matterbridge, log, createConfig({ switches, unregisterOnShutdown: true }));
+      addMatterbridge(platform);
+      await platform.onStart('restart');
+      await platform.onConfigure();
+    }
+    expect(idsOf()).toEqual([`${sensorSerial}-1`, getSwitchSerial('Doorbell')]);
+  });
+
+  test('should stop the timers when shut down, and start no other one', async () => {
     const endpoint = getSwitch('Doorbell');
-    const setAttribute = vi.spyOn(endpoint, 'setAttribute');
+    const setCluster = vi.spyOn(endpoint, 'setCluster');
+    // The devices stay in Matter until it stops, and still take commands.
+    platform.config.unregisterOnShutdown = false;
     await endpoint.invokeBehaviorCommand(OnOff, 'on');
     await platform.onShutdown();
     expect(platform.getDevices()).toHaveLength(0);
+    await endpoint.invokeBehaviorCommand(OnOff, 'off');
+    await endpoint.invokeBehaviorCommand(OnOff, 'on');
     await waitPastAutoOff();
-    expect(setAttribute).not.toHaveBeenCalled();
+    expect(setCluster).not.toHaveBeenCalled();
     expect(log.info).toHaveBeenCalledWith(`Shutting down platform ${pluginName} with reason: no reason provided...`);
   });
 });

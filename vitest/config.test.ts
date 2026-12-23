@@ -34,6 +34,11 @@ describe('parseDeviceConfigs', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  test('should have a switch turn itself off, with a warning, when the setting is not true or false', () => {
+    expect(parseDeviceConfigs({ switches: [{ name: 'Gate', autoOff: 'false' }] }, warn).switches[0].autoOff).toBe(true);
+    expect(warn).toHaveBeenCalledWith('The auto off setting of the switch "Gate" is not true or false: the switch turns itself off');
+  });
+
   test('should replace an auto off time that is not valid', () => {
     const switches = [
       { name: 'Text', autoOffAfterInSeconds: '5' },

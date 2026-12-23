@@ -54,6 +54,7 @@ Good to know:
 - A switch appears as an outlet, the on/off device every Matter app shows. Apple Home can show it as a switch: choose **Show As** in the settings of the accessory.
 - Turning on a momentary switch that is already on does not make it stay on longer. Turn it off and on again to start the time again.
 - An ordinary switch keeps its state when Matterbridge restarts. A momentary switch that was on is turned off.
+- If you take a switch or a sensor out of the configuration and add it back later, it can come back as a new device in your Matter apps.
 - The name is the identity of a switch. A renamed switch is a new device, which has to be put in its room and its automations again: to change only what an app shows, rename it in the app.
 
 ### Sensors

@@ -22,6 +22,7 @@
  */
 
 import { type DeviceConfigs, getSensorName, type SensorType } from '../config.js';
+import type { EndpointIds } from './endpointIds.js';
 import type { OnOffSource, VirtualDevice } from './virtualDevice.js';
 import { VirtualSensor } from './virtualSensor.js';
 import { getSwitchSerial, VirtualSwitch } from './virtualSwitch.js';
@@ -35,11 +36,12 @@ import { getSwitchSerial, VirtualSwitch } from './virtualSwitch.js';
  * @param {{ name: string; sensor: SensorType }} config The name of that device, and the sensor it has.
  * @param {string} baseSerial The serial number of that device, which the one of the sensor starts with.
  * @param {number} vendorId The vendor id of the bridge.
+ * @param {EndpointIds} ids Gives each endpoint its id.
  * @returns {VirtualDevice[]} The sensor, or nothing for a device without one.
  */
-function createLinkedSensor(source: OnOffSource, config: { name: string; sensor: SensorType }, baseSerial: string, vendorId: number): VirtualDevice[] {
+function createLinkedSensor(source: OnOffSource, config: { name: string; sensor: SensorType }, baseSerial: string, vendorId: number, ids: EndpointIds): VirtualDevice[] {
   if (config.sensor === 'none') return [];
-  const sensor = new VirtualSensor(config.sensor, getSensorName(config.name), baseSerial, vendorId);
+  const sensor = new VirtualSensor(config.sensor, getSensorName(config.name), baseSerial, vendorId, ids);
   source.onChange(async (isOn) => sensor.setDetected(isOn));
   return [sensor];
 }
@@ -49,11 +51,12 @@ function createLinkedSensor(source: OnOffSource, config: { name: string; sensor:
  *
  * @param {DeviceConfigs} configs The devices, each valid.
  * @param {number} vendorId The vendor id of the bridge.
+ * @param {EndpointIds} ids Gives each endpoint its id.
  * @returns {VirtualDevice[]} The devices, in the order to register them: a sensor before the device it follows, so that it is there when that is turned on.
  */
-export function createDevices(configs: DeviceConfigs, vendorId: number): VirtualDevice[] {
+export function createDevices(configs: DeviceConfigs, vendorId: number, ids: EndpointIds): VirtualDevice[] {
   return configs.switches.flatMap((config) => {
-    const virtualSwitch = new VirtualSwitch(config, vendorId);
-    return [...createLinkedSensor(virtualSwitch, config, getSwitchSerial(config.name), vendorId), virtualSwitch];
+    const virtualSwitch = new VirtualSwitch(config, vendorId, ids);
+    return [...createLinkedSensor(virtualSwitch, config, getSwitchSerial(config.name), vendorId, ids), virtualSwitch];
   });
 }
