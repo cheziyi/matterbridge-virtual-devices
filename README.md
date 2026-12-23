@@ -69,6 +69,12 @@ The sensor is a device of its own, named after its switch, such as `Doorbell Sen
 
 ## Development
 
+Each kind of device has its own file in [src/devices](./src/devices). A device does not know the others: [createDevices.ts](./src/devices/createDevices.ts) creates them and links those that follow another one, such as a sensor and its switch. To add a kind of device:
+
+1. Add its class in `src/devices`, built on `createVirtualEndpoint` from [virtualDevice.ts](./src/devices/virtualDevice.ts).
+2. Read its settings in [config.ts](./src/config.ts), and add them to [matterbridge-virtual-devices.schema.json](./matterbridge-virtual-devices.schema.json).
+3. Create it in `createDevices.ts`. A device that is on or off can implement `OnOffSource` to have a linked sensor.
+
 See [TOOLCHAIN.md](./TOOLCHAIN.md) for the toolchain, [STYLEGUIDE.md](./STYLEGUIDE.md) for the conventions, [CONTRIBUTING.md](./CONTRIBUTING.md) to contribute and [CHANGELOG.md](./CHANGELOG.md) for the changes.
 
 ## License

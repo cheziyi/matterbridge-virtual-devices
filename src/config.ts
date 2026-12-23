@@ -47,7 +47,7 @@ const sensorNameSuffix = ' Sensor';
 
 /** The configuration of the platform, as Matterbridge stores it. */
 export type VirtualDevicesPlatformConfig = BasePlatformConfig & {
-  /** Each a `SwitchConfig`, or what an edit by hand left there: see `parseSwitchConfigs`. */
+  /** Each a `SwitchConfig`, or what an edit by hand left there: see `parseDeviceConfigs`. */
   switches?: unknown[];
 };
 
@@ -61,6 +61,11 @@ export interface SwitchConfig {
   autoOffAfterInSeconds: number;
   /** The sensor that detects something for as long as the switch is on, a device of its own in Matter. */
   sensor: SensorType;
+}
+
+/** The virtual devices of a configuration, by kind, each with every setting valid and a name no other one has. */
+export interface DeviceConfigs {
+  switches: SwitchConfig[];
 }
 
 /**
@@ -124,14 +129,42 @@ function parseSensorType(value: unknown, name: string, warn: (message: string) =
 }
 
 /**
+ * Read the name of a device, and claim it
+ *
+ * Edge cases:
+ *  - no name, a name longer than 32 bytes or a name another device has -> undefined, with a warning
+ *
+ * @param {unknown} value The configured value.
+ * @param {string} kind What the device is, such as `switch`, for the warnings.
+ * @param {number} position The place of the device in its list, from 1, for the warning of a device without a name.
+ * @param {Set<string>} names The names of the devices so far, of every kind, which the name is added to.
+ * @param {(message: string) => void} warn Reports a device to leave out.
+ * @returns {string | undefined} The name, or undefined for a device to leave out.
+ */
+function claimName(value: unknown, kind: string, position: number, names: Set<string>, warn: (message: string) => void): string | undefined {
+  const name = isValidString(value) ? value.trim() : '';
+  if (name === '') {
+    warn(`The ${kind} at position ${position} in the configuration has no name: it is left out`);
+  } else if (Buffer.byteLength(name, 'utf8') > maxNameLengthInBytes) {
+    warn(`The name of the ${kind} "${name}" is longer than the ${maxNameLengthInBytes} bytes Matter takes: it is left out`);
+  } else if (names.has(name)) {
+    warn(`More than one device is named "${name}": only the first one is created`);
+  } else {
+    names.add(name);
+    return name;
+  }
+  return undefined;
+}
+
+/**
  * Take away each sensor whose name another device has, since Matterbridge does not register two devices of one name
  *
- * @param {SwitchConfig[]} switches The switches, each with a name of its own.
+ * @param {SwitchConfig[]} switches The switches.
+ * @param {Set<string>} names The names of the devices of every kind, which the names of the sensors are added to.
  * @param {(message: string) => void} warn Reports each sensor taken away.
  * @returns {SwitchConfig[]} The switches, in the same order.
  */
-function withoutSensorNameClashes(switches: SwitchConfig[], warn: (message: string) => void): SwitchConfig[] {
-  const names = new Set(switches.map((config) => config.name));
+function withoutSensorNameClashes(switches: SwitchConfig[], names: Set<string>, warn: (message: string) => void): SwitchConfig[] {
   return switches.map((config) => {
     if (config.sensor === 'none') return config;
     const sensorName = getSensorName(config.name);
@@ -149,37 +182,47 @@ function withoutSensorNameClashes(switches: SwitchConfig[], warn: (message: stri
  *
  * Edge cases:
  *  - no list -> no switches
- *  - a switch without a name, with a name longer than 32 bytes or with the name of a switch before it -> left out, with a warning
+ *  - a switch without a valid name of its own -> left out, with a warning: see `claimName`
  *  - a switch that does not say whether it turns itself off -> it does
  *
  * @param {unknown} value The configured list.
+ * @param {Set<string>} names The names of the devices so far, which those of the switches are added to.
  * @param {(message: string) => void} warn Reports each switch left out and each value replaced.
  * @returns {SwitchConfig[]} The valid switches, in the configured order.
  */
-export function parseSwitchConfigs(value: unknown, warn: (message: string) => void): SwitchConfig[] {
+function parseSwitchConfigs(value: unknown, names: Set<string>, warn: (message: string) => void): SwitchConfig[] {
   if (value === undefined) return [];
   if (!isValidArray(value)) {
     warn('The switches in the configuration are not a list: no switch is created');
     return [];
   }
-  const switches = new Map<string, SwitchConfig>();
+  const switches: SwitchConfig[] = [];
   for (const [index, item] of value.entries()) {
     const entry: Record<string, unknown> = isValidObject(item) ? { ...item } : {};
-    const name = isValidString(entry.name) ? entry.name.trim() : '';
-    if (name === '') {
-      warn(`Switch ${index + 1} in the configuration has no name: it is left out`);
-    } else if (Buffer.byteLength(name, 'utf8') > maxNameLengthInBytes) {
-      warn(`The name of the switch "${name}" is longer than the ${maxNameLengthInBytes} bytes Matter takes: it is left out`);
-    } else if (switches.has(name)) {
-      warn(`More than one switch is named "${name}": only the first one is created`);
-    } else {
-      switches.set(name, {
-        name,
-        autoOff: isValidBoolean(entry.autoOff) ? entry.autoOff : true,
-        autoOffAfterInSeconds: parseAutoOffTime(entry.autoOffAfterInSeconds, name, warn),
-        sensor: parseSensorType(entry.sensor, name, warn),
-      });
-    }
+    const name = claimName(entry.name, 'switch', index + 1, names, warn);
+    if (name === undefined) continue;
+    switches.push({
+      name,
+      autoOff: isValidBoolean(entry.autoOff) ? entry.autoOff : true,
+      autoOffAfterInSeconds: parseAutoOffTime(entry.autoOffAfterInSeconds, name, warn),
+      sensor: parseSensorType(entry.sensor, name, warn),
+    });
   }
-  return withoutSensorNameClashes([...switches.values()], warn);
+  return switches;
+}
+
+/**
+ * Read the virtual devices from the configuration
+ *
+ * Every kind of device shares one set of names. The sensors claim theirs last, so that a device the user named goes
+ * before a sensor named after its switch.
+ *
+ * @param {{ switches?: unknown }} config The configuration, with a list for each kind of device.
+ * @param {(message: string) => void} warn Reports each device left out and each value replaced.
+ * @returns {DeviceConfigs} The valid devices, in the configured order.
+ */
+export function parseDeviceConfigs(config: { switches?: unknown }, warn: (message: string) => void): DeviceConfigs {
+  const names = new Set<string>();
+  const switches = parseSwitchConfigs(config.switches, names, warn);
+  return { switches: withoutSensorNameClashes(switches, names, warn) };
 }

@@ -26,8 +26,9 @@
 import { MatterbridgeDynamicPlatform, type PlatformMatterbridge } from 'matterbridge';
 import type { AnsiLogger, LogLevel } from 'matterbridge/logger';
 
-import { parseSwitchConfigs, type SwitchConfig, type VirtualDevicesPlatformConfig } from './config.js';
-import { VirtualSwitch } from './virtualSwitch.js';
+import { type DeviceConfigs, parseDeviceConfigs, type VirtualDevicesPlatformConfig } from './config.js';
+import { createDevices } from './devices/createDevices.js';
+import type { VirtualDevice } from './devices/virtualDevice.js';
 
 /** The oldest version of Matterbridge the plugin works with. */
 const requiredMatterbridgeVersion = '3.10.10';
@@ -49,8 +50,8 @@ export default function initializePlugin(matterbridge: PlatformMatterbridge, log
 
 /** The platform: it creates a Matter device for each virtual device of the configuration. */
 export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform {
-  private readonly switchConfigs: SwitchConfig[];
-  private readonly switches: VirtualSwitch[] = [];
+  private readonly deviceConfigs: DeviceConfigs;
+  private devices: VirtualDevice[] = [];
 
   constructor(matterbridge: PlatformMatterbridge, log: AnsiLogger, config: VirtualDevicesPlatformConfig) {
     // Always call super(matterbridge, log, config)
@@ -64,7 +65,7 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform {
     }
 
     this.log.info(`Initializing platform ${this.config.name}...`);
-    this.switchConfigs = parseSwitchConfigs(config.switches, (message) => this.log.warn(message));
+    this.deviceConfigs = parseDeviceConfigs(config, (message) => this.log.warn(message));
     this.log.info(`Platform ${this.config.name} initialized successfully`);
   }
 
@@ -73,12 +74,9 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform {
 
     await this.ready;
 
-    if (this.switchConfigs.length === 0) this.log.warn('No virtual devices to create: add one in the plugin configuration');
-    for (const config of this.switchConfigs) {
-      const virtualSwitch = new VirtualSwitch(config, this.matterbridge.aggregatorVendorId);
-      this.switches.push(virtualSwitch);
-      for (const endpoint of virtualSwitch.endpoints) await this.registerDevice(endpoint);
-    }
+    this.devices = createDevices(this.deviceConfigs, this.matterbridge.aggregatorVendorId);
+    if (this.devices.length === 0) this.log.warn('No virtual devices to create: add one in the plugin configuration');
+    for (const device of this.devices) await this.registerDevice(device.endpoint);
 
     this.log.info(`Platform ${this.config.name} started successfully`);
   }
@@ -88,7 +86,7 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform {
     await super.onConfigure();
 
     this.log.info(`Configuring platform ${this.config.name}...`);
-    for (const virtualSwitch of this.switches) await virtualSwitch.configure();
+    for (const device of this.devices) await device.configure?.();
     this.log.info(`Platform ${this.config.name} configured successfully`);
   }
 
@@ -104,8 +102,8 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform {
 
     this.log.info(`Shutting down platform ${this.config.name} with reason: ${reason ?? 'no reason provided'}...`);
 
-    for (const virtualSwitch of this.switches) virtualSwitch.dispose();
-    this.switches.length = 0;
+    for (const device of this.devices) device.dispose?.();
+    this.devices = [];
     if (this.config.unregisterOnShutdown) await this.unregisterAllDevices();
 
     this.log.info(`Platform ${this.config.name} shut down successfully`);

@@ -15,8 +15,8 @@ import { LogLevel } from 'matterbridge/logger';
 import { BooleanState, BridgedDeviceBasicInformation, OccupancySensing, OnOff } from 'matterbridge/matter/clusters';
 import { addMatterbridge, createServerNode, createTestEnvironment, getMatterbridge, log, setupTest, startServerNode, stopServerNode } from 'matterbridge/test-utils/vitest';
 
+import { getSwitchSerial } from '../src/devices/virtualSwitch.js';
 import initializePlugin, { VirtualDevicesPlatform, type VirtualDevicesPlatformConfig } from '../src/module.js';
-import { getSwitchSerial } from '../src/virtualSwitch.js';
 
 const pluginName = 'matterbridge-virtual-devices';
 const autoOffAfterInSeconds = 0.3;
@@ -126,7 +126,7 @@ describe('VirtualDevicesPlatform', () => {
       { name: 'Plain', autoOffAfterInSeconds },
     ];
     platform = initializePlugin(matterbridge, log, createConfig({ switches }));
-    expect(log.warn).toHaveBeenCalledWith('Switch 3 in the configuration has no name: it is left out');
+    expect(log.warn).toHaveBeenCalledWith('The switch at position 3 in the configuration has no name: it is left out');
     addMatterbridge(platform);
     await platform.onStart('Vitest');
     await platform.onConfigure();
@@ -170,7 +170,7 @@ describe('VirtualDevicesPlatform', () => {
     await getSwitch('Guest Mode').invokeBehaviorCommand(OnOff, 'on');
     await getSwitch('Guest Mode').invokeBehaviorCommand(OnOff, 'off');
     await vi.waitFor(() => expect(setAttribute).toHaveBeenCalledTimes(2));
-    expect(errorSpy).toHaveBeenCalledWith('Could not follow its switch: Not writable');
+    expect(errorSpy).toHaveBeenCalledWith('Could not change what it detects: Not writable');
     expect(isContactClosed()).toBe(true);
     setAttribute.mockRestore();
     errorSpy.mockRestore();
