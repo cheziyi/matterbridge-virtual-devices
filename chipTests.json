@@ -1,17 +1,24 @@
 {
   "config": {
-    "name": "matterbridge-plugin-template",
+    "name": "matterbridge-virtual-devices",
     "type": "DynamicPlatform",
-    "whiteList": [],
-    "blackList": [],
+    "switches": [
+      {
+        "name": "Virtual Switch",
+        "autoOff": true,
+        "autoOffAfterInSeconds": 1,
+        "sensor": "motion"
+      },
+      {
+        "name": "Virtual Toggle",
+        "autoOff": false,
+        "sensor": "contact"
+      }
+    ],
     "debug": false,
     "unregisterOnShutdown": false
   },
-  "resetClusterGlobs": [
-    "root.parts.Matterbridge.parts.thermo1.thermostat.*",
-    "root.parts.Matterbridge.parts.outlet1.onOff.*",
-    "root.parts.Matterbridge.parts.outlet1.scenesManagement.*"
-  ],
+  "resetClusterGlobs": [],
   "tests": [
     {
       "name": "Generic device basic composition",
