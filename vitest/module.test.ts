@@ -125,7 +125,7 @@ describe('VirtualDevicesPlatform', () => {
     const empty = initializePlugin(matterbridge, log, createConfig());
     addMatterbridge(empty);
     await empty.onStart();
-    expect(log.warn).toHaveBeenCalledWith('No virtual devices to create: add a switch in the setup page of the plugin');
+    expect(log.warn).toHaveBeenCalledWith('No virtual devices to create: add a switch or a dimmer in the setup page of the plugin');
     expect(empty.getDevices()).toHaveLength(0);
     expect(empty.getSetupState()).toMatchObject({ switches: [], needsRestart: false });
     await empty.onShutdown();
@@ -286,31 +286,34 @@ describe('VirtualDevicesPlatform', () => {
 
     // The same switches again, without the one that is not valid: nothing changes in Matter.
     const [doorbell, guestMode, , plain] = state.switches;
-    const save = async (revision: string, switches: unknown[], groups: unknown[] = []): Promise<SetupState> => {
-      const reply = (await platform.onFetch('POST', 'setup', {}, { revision, groups, switches })) as { state: SetupState };
+    const save = async (revision: string, switches: unknown[], groups: unknown[] = [], dimmers: unknown[] = []): Promise<SetupState> => {
+      const reply = (await platform.onFetch('POST', 'setup', {}, { revision, groups, switches, dimmers })) as { state: SetupState };
       return reply.state;
     };
     const saved = await save(state.revision, [doorbell, guestMode, plain]);
     expect(saved.needsRestart).toBe(false);
     expect(requestRestart).not.toHaveBeenCalled();
 
-    // Without groups, the configuration has none.
+    // Without groups and dimmers, the configuration has none.
     expect(platform.config).not.toHaveProperty('groups');
+    expect(platform.config).not.toHaveProperty('dimmers');
 
-    // One renamed, and a group for the two others.
+    // One renamed, a group for the two others, and a dimmer.
     const groups = [{ name: 'Modes', pauseSwitch: true }];
     const grouped = [
       { ...doorbell, name: 'Front Door' },
       { ...guestMode, group: 'Modes' },
       { ...plain, group: 'Modes' },
     ];
-    const renamed = await save(saved.revision, grouped, groups);
+    const dimmers = [{ name: 'Evening Level', group: 'Modes' }];
+    const renamed = await save(saved.revision, grouped, groups, dimmers);
     expect(renamed.needsRestart).toBe(true);
     expect(requestRestart).toHaveBeenCalledTimes(1);
     expect(saveConfig).toHaveBeenLastCalledWith(platform.config);
     const switches = platform.config.switches as SwitchSettings[];
     expect(switches).toEqual(grouped);
     expect(platform.config.groups).toEqual(groups);
+    expect(platform.config.dimmers).toEqual(dimmers);
 
     // The config editor sends back the switches it loaded before: they are stored again as they are.
     saveConfig.mockClear();
@@ -319,20 +322,21 @@ describe('VirtualDevicesPlatform', () => {
     expect(saveConfig).not.toHaveBeenCalled();
     platform.config = { ...platform.config, switches: [] };
     await platform.onConfigChanged(platform.config);
-    expect(saveConfig).toHaveBeenCalledWith(expect.objectContaining({ debug: true, groups, switches }));
+    expect(saveConfig).toHaveBeenCalledWith(expect.objectContaining({ debug: true, groups, switches, dimmers }));
 
     platform.config.unregisterOnShutdown = false;
     await platform.onShutdown('restart');
     await stopServerNode();
     await createServerNode(6300);
     await startServerNode();
-    platform = initializePlugin(matterbridge, log, createConfig({ groups, switches }));
+    platform = initializePlugin(matterbridge, log, createConfig({ groups, switches, dimmers }));
     addMatterbridge(platform);
     await platform.onStart('restart');
     await platform.onConfigure();
     expect([identify('Guest Mode'), identify('Guest Mode Sensor')]).toEqual(guestModeBefore);
     for (const [index, value] of identify('Front Door').entries()) expect(value).not.toBe(doorbellBefore[index]);
     expect(platform.getDevices().map((device) => device.deviceName)).not.toContain('Doorbell');
+    expect(getSwitch('Evening Level').productName).toBe('Virtual Dimmer');
     expect(platform.getSetupState().needsRestart).toBe(false);
   });
 

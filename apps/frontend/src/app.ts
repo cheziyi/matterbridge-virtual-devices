@@ -21,7 +21,7 @@
  * limitations under the License.
  */
 
-import { loadSwitches } from './actions.js';
+import { loadSetup } from './actions.js';
 import { drawPage } from './page.js';
 import { setPage } from './render.js';
 import { hasChanges } from './state.js';
@@ -33,4 +33,4 @@ window.addEventListener('beforeunload', (event) => {
 
 setPage(drawPage);
 adoptHostTheme();
-void loadSwitches();
+void loadSetup();

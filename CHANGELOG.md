@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- [dimmers]: Add a type to each switch: a dimmer is a dimmable light, which keeps its brightness while it is off and through a restart. The switches you have stay the devices they are.
+- [dimmers]: Add dimmers, in a list of their own in the setup page and in the configuration file. A dimmer is a dimmable light, which keeps its brightness while it is off and through a restart, and can be in a group. The switches you have stay the devices they are.
 - [sensors]: Add water leak, freeze and rain sensors, and smoke and carbon monoxide alarms, to the sensors that can follow a switch.
 
 ## [0.3.0] - 2026-12-24

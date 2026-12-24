@@ -34,9 +34,9 @@ describe('dimmers and sensors in Matter', () => {
   async function start(): Promise<void> {
     await createServerNode(6340);
     await startServerNode();
-    const settings: Omit<SwitchSettings, 'name'> = { type: 'switch', autoOff: false, autoOffAfterInSeconds: 1, sensor: 'none' };
-    const switches: SwitchSettings[] = [{ ...settings, name: 'Dimmer', type: 'dimmer', group: 'Lamps' }, ...sensors.map((sensor) => ({ ...settings, name: sensor, sensor }))];
-    devices = createDevices({ groups: [{ name: 'Lamps', pauseSwitch: true }], switches }, 0xfff1, new EndpointIds());
+    const settings: Omit<SwitchSettings, 'name'> = { autoOff: false, autoOffAfterInSeconds: 1, sensor: 'none' };
+    const switches: SwitchSettings[] = sensors.map((sensor) => ({ ...settings, name: sensor, sensor }));
+    devices = createDevices({ groups: [{ name: 'Lamps', pauseSwitch: true }], switches, dimmers: [{ name: 'Dimmer', group: 'Lamps' }] }, 0xfff1, new EndpointIds());
     for (const { endpoint } of devices) expect(await addDevice(aggregator, endpoint)).toBe(true);
     for (const device of devices) await device.configure?.();
   }
@@ -85,8 +85,9 @@ describe('dimmers and sensors in Matter', () => {
 
   test('should refuse to dim a paused dimmer, or to turn it off by dimming it', async () => {
     const dimmer = find('Dimmer');
-    const refusal = 'The switch is paused';
+    const refusal = 'The dimmer is paused';
     await find('Lamps Paused').invokeBehaviorCommand(OnOff, 'on');
+    await expect(dimmer.invokeBehaviorCommand(OnOff, 'off')).rejects.toThrow(refusal);
     await expect(dimmer.invokeBehaviorCommand(LevelControl, 'moveToLevel', { level: 200, transitionTime: 0, ...options })).rejects.toThrow(refusal);
     await expect(dimmer.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', { level: 1, transitionTime: 0, ...options })).rejects.toThrow(refusal);
     await expect(dimmer.invokeBehaviorCommand(LevelControl, 'move', { moveMode: LevelControl.MoveMode.Up, rate: null, ...options })).rejects.toThrow(refusal);

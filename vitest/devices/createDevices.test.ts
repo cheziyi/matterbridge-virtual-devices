@@ -9,7 +9,7 @@ import { EndpointIds } from '../../src/devices/endpointIds.js';
 import type { SensorType, SwitchSettings } from '../../src/switchRules.js';
 
 const vendorId = 0xfff1;
-const doorbell: SwitchSettings = { name: 'Doorbell', type: 'switch', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
+const doorbell: SwitchSettings = { name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
 
 /**
  * Describe the devices created for a switch by what a Matter app knows them by
@@ -18,7 +18,7 @@ const doorbell: SwitchSettings = { name: 'Doorbell', type: 'switch', autoOff: tr
  * @returns {unknown[][]} The name, the serial number, the unique id and the product name of each device.
  */
 function getIdentities(config: SwitchSettings): unknown[][] {
-  return createDevices({ groups: [], switches: [config] }, vendorId, new EndpointIds()).map(({ endpoint }) => [
+  return createDevices({ groups: [], switches: [config], dimmers: [] }, vendorId, new EndpointIds()).map(({ endpoint }) => [
     endpoint.deviceName,
     endpoint.serialNumber,
     endpoint.uniqueId,
@@ -56,10 +56,9 @@ describe('createDevices', () => {
     expect(identity).toEqual(['Doorbell Sensor', `VS-3a3c26151978089e-${suffix}`, expect.any(String), productName]);
   });
 
-  test('should create a dimmer as another device than a switch of its name, with the same sensor', () => {
-    const [sensor, dimmer] = getIdentities({ ...doorbell, type: 'dimmer', sensor: 'motion' });
-    expect(sensor[1]).toBe('VS-3a3c26151978089e-M');
-    expect(dimmer).toEqual(['Doorbell', 'VD-3a3c26151978089e', expect.any(String), 'Virtual Dimmer']);
+  test('should create a dimmer as another device than a switch of its name', () => {
+    const [{ endpoint }] = createDevices({ groups: [], switches: [], dimmers: [{ name: 'Doorbell' }] }, vendorId, new EndpointIds());
+    expect([endpoint.deviceName, endpoint.serialNumber, endpoint.productName]).toEqual(['Doorbell', 'VD-3a3c26151978089e', 'Virtual Dimmer']);
   });
 
   test('should create the pause switch of a group before the switches in it, whose identities stay', () => {
@@ -69,6 +68,7 @@ describe('createDevices', () => {
         { name: 'Plain', pauseSwitch: false },
       ],
       switches: [{ ...doorbell, group: 'Doorbells' }],
+      dimmers: [],
     };
     const devices = createDevices(setup, vendorId, new EndpointIds());
     expect(devices.map(({ endpoint }) => [endpoint.deviceName, endpoint.serialNumber, endpoint.uniqueId, endpoint.productName])).toEqual([

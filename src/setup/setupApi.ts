@@ -26,9 +26,9 @@ import { isValidArray, isValidObject } from 'matterbridge/utils';
 import { readStoredSetup } from '../config.js';
 import { findProblems, type Setup } from '../switchRules.js';
 
-/** The stored groups and switches, those the plugin leaves out included. */
+/** The stored groups, switches and dimmers, those the plugin leaves out included. */
 export interface SetupState extends Setup {
-  /** Changes whenever the stored groups or switches do: a page that was loaded before cannot save over them. */
+  /** Changes whenever the stored groups, switches or dimmers do: a page that was loaded before cannot save over them. */
   revision: string;
   /** Whether what is stored reaches Matter at the next start of Matterbridge. */
   needsRestart: boolean;
@@ -50,35 +50,38 @@ export interface SetupPlatform {
 }
 
 /**
- * Say what is wrong with the first group or switch that is not valid
+ * Say what is wrong with the first group, switch or dimmer that is not valid
  *
- * @param {Setup} setup The groups and the switches.
+ * @param {Setup} setup The groups, the switches and the dimmers.
  * @returns {string | undefined} Its place, its name and what is wrong, or undefined when all are valid.
  */
 function describeFirstProblem(setup: Setup): string | undefined {
   const problems = findProblems(setup);
   const describe = (kind: string, list: readonly { name: string }[], found: readonly (string | undefined)[]): string[] =>
     list.flatMap(({ name }, index) => (found[index] === undefined ? [] : [`${kind} ${index + 1}${name === '' ? '' : ` ("${name}")`}: ${found[index]}`]));
-  return [...describe('Group', setup.groups, problems.groups), ...describe('Switch', setup.switches, problems.switches)][0];
+  return [...describe('Group', setup.groups, problems.groups), ...describe('Switch', setup.switches, problems.switches), ...describe('Dimmer', setup.dimmers, problems.dimmers)][0];
 }
 
 /**
- * Store the groups and the switches the setup page sends, all of them or none
+ * Store the groups, the switches and the dimmers the setup page sends, all of them or none
  *
  * Edge cases:
  *  - what is stored changed since the page loaded it -> refused
- *  - a group or a switch without a valid name of its own -> refused, with its name and what is wrong
+ *  - a group, a switch or a dimmer without a valid name of its own -> refused, with its name and what is wrong
  *  - any other setting that is not valid -> the value the plugin uses for it, as in a configuration edited by hand
  *
  * @param {SetupPlatform} platform The platform.
- * @param {unknown} body The request body: the groups and the switches, and the revision they were changed from.
+ * @param {unknown} body The request body: the groups, the switches and the dimmers, and the revision they were changed from.
  * @returns {SetupReply} The reply.
  */
 function saveSetup(platform: SetupPlatform, body: unknown): SetupReply {
   const request: Record<string, unknown> = isValidObject(body) ? { ...body } : {};
-  if (!isValidArray(request.groups) || !isValidArray(request.switches)) return { ok: false, error: 'The request has no lists of groups and switches' };
+  // All of them, so that a page of a version without dimmers, still open after an update, does not delete them.
+  if (![request.groups, request.switches, request.dimmers].every((list) => isValidArray(list))) {
+    return { ok: false, error: 'The request has no lists of groups, switches and dimmers. Reload the page, then make your changes again.' };
+  }
   if (request.revision !== platform.getSetupState().revision) {
-    return { ok: false, error: 'The switches were changed somewhere else since this page was opened. Click Discard to load them, then make your changes again.' };
+    return { ok: false, error: 'The setup was changed somewhere else since this page was opened. Click Discard to load it, then make your changes again.' };
   }
   const setup = readStoredSetup(request);
   const problem = describeFirstProblem(setup);

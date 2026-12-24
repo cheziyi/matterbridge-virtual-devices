@@ -49,7 +49,7 @@ export async function api<R extends Route>(route: R, body?: unknown): Promise<Re
     if (response.status === 503) return { ok: false, error: 'The plugin is not running. Start it in Matterbridge, then try again.' };
     if (response.status === 401)
       return { ok: false, error: 'Matterbridge answers only while its home page is open. Open it in another tab, and sign in if it asks, then try again here.' };
-    if (response.status === 413) return { ok: false, error: 'There are too many switches for Matterbridge to take at once.' };
+    if (response.status === 413) return { ok: false, error: 'There are too many devices for Matterbridge to take at once.' };
     const reply = (await response.json()) as Reply<R> | { error?: string };
     if ('ok' in reply) return reply;
     return { ok: false, error: reply.error ?? `The plugin answered with status ${response.status}` };

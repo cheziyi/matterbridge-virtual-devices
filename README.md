@@ -15,7 +15,7 @@ It is a [Matterbridge](https://matterbridge.io) plugin, similar to homebridge-du
 
 ## Why this plugin
 
-- **Many switches at a glance.** The setup page has one line for each switch, a search, and a way to add a whole list of names at once: see [Setup page](#setup-page).
+- **Many switches at a glance.** The setup page has one line for each device, a search, and a way to add a whole list of names at once: see [Setup page](#setup-page).
 - **Switches that turn themselves off.** A momentary switch goes off after the time you set, from 0.1 seconds to a day, so it is ready to trigger your automation again.
 - **Switches that remember.** An ordinary switch stays on or off until something changes it, and keeps its state when Matterbridge restarts: use one for a guest or holiday mode.
 - **Dimmers that remember a number.** A dimmer is a light with a brightness, for automations that need more than on or off: see [Dimmers](#dimmers).
@@ -40,12 +40,11 @@ matterbridge --add matterbridge-virtual-devices
 
 ## Setup page
 
-In the Matterbridge frontend, click the globe in the row of the plugin on the home page. The page lists your switches by name, one on each line:
+In the Matterbridge frontend, click the globe in the row of the plugin on the home page. The page lists your groups, your dimmers and your switches by name, one on each line. A switch has:
 
 | Setting          | What it does                                                                                                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Name             | The name in your Matter apps: at most 32 bytes (32 plain letters), different for each switch                                                     |
-| Type             | **Switch**, on or off, or **Dimmer**, which also has a brightness: see [Dimmers](#dimmers)                                                       |
+| Name             | The name in your Matter apps: at most 32 bytes (32 plain letters), different for each device                                                     |
 | Turns itself off | **After** a time, from 0.1 to 86400 seconds: a momentary switch. **Never**: an ordinary switch, which stays on or off until something changes it |
 | Linked sensor    | Add a sensor that follows the switch: see [Sensors](#sensors)                                                                                    |
 | Group            | The group the switch is in, once there is one: see [Groups](#groups)                                                                             |
@@ -56,9 +55,9 @@ A saved switch keeps its name, by which Matter knows it. For another name, click
 
 ### Dimmers
 
-A dimmer appears as a dimmable light. It starts at full brightness, and keeps the brightness an app sets while it is off and when Matterbridge restarts. Everything else is as for a switch: it can turn itself off, have a sensor, and be in a group. For a dimmer that only keeps a number, set **Turns itself off** to **Never**.
+A dimmer appears as a dimmable light. It starts at full brightness, and keeps the brightness an app sets while it is off and when Matterbridge restarts. Use one to keep a number for your automations, such as how bright the evening should be.
 
-Changing the brightness of a dimmer that is on does not start its time again.
+Click **Add a dimmer** and name it. A dimmer has a list of its own in the setup page, with its name and its [group](#groups). It has no sensor and does not turn itself off: use a switch for that. Its name works as that of a switch does, and no switch can have the same one.
 
 ### Sensors
 
@@ -82,9 +81,9 @@ The sensor is a device of its own, named after its switch, such as `Doorbell Sen
 
 ### Groups
 
-Click **Add a group** to put switches together, then choose the group on the line of each switch. A switch is in one group at most.
+Click **Add a group** to put switches and dimmers together, then choose the group on the line of each. Each is in one group at most.
 
-A group with a **Pause switch** adds one more switch to your Matter apps, such as `Doorbells Paused` for the group `Doorbells`. While it is on, the switches of the group are paused:
+A group with a **Pause switch** adds one more switch to your Matter apps, such as `Doorbells Paused` for the group `Doorbells`. While it is on, the switches and the dimmers of the group are paused:
 
 - They stay on or off, as they are, and so do their sensors. Your apps still show them.
 - Nothing turns them on or off, or dims them. An app that tries is told that it did not work, and may show an error. Only a Matter scene stored in Matterbridge is reported as done, though it changes nothing.
@@ -92,11 +91,11 @@ A group with a **Pause switch** adds one more switch to your Matter apps, such a
 
 Turn the pause switch off, and they work again. Pausing starts no automation of the switches, and lasts through a restart of Matterbridge.
 
-A saved group keeps its name, as a switch does. Deleting a group takes its pause switch out of your Matter apps, and its switches work as before.
+A saved group keeps its name, as a switch does. Deleting a group takes its pause switch out of your Matter apps, and its switches and dimmers work as before.
 
 ## Configuration
 
-The switches are set up in the setup page alone. The Matterbridge config editor of the plugin has:
+The switches, the dimmers and the groups are set up in the setup page alone. The Matterbridge config editor of the plugin has:
 
 | Setting                | In the configuration file | Default | What it does                                                            |
 | ---------------------- | ------------------------- | ------- | ----------------------------------------------------------------------- |
@@ -105,7 +104,7 @@ The switches are set up in the setup page alone. The Matterbridge config editor 
 
 ### Configuration file
 
-The setup page stores the groups and the switches in `matterbridge-virtual-devices.config.json`, in the `.matterbridge` folder of your home folder. To edit it by hand, stop Matterbridge first.
+The setup page stores the groups, the switches and the dimmers in `matterbridge-virtual-devices.config.json`, in the `.matterbridge` folder of your home folder. To edit it by hand, stop Matterbridge first.
 
 ```json
 {
@@ -116,19 +115,23 @@ The setup page stores the groups and the switches in `matterbridge-virtual-devic
     { "name": "Goodnight" },
     { "name": "Doorbell", "autoOffAfterInSeconds": 5, "sensor": "motion", "group": "Doorbells" },
     { "name": "Guest Mode", "autoOff": false },
-    { "name": "Evening Level", "type": "dimmer", "autoOff": false }
-  ]
+    { "name": "Laundry Flooded", "autoOff": false, "sensor": "leak" }
+  ],
+  "dimmers": [{ "name": "Evening Level" }]
 }
 ```
 
-| Setting                 | Default  | What it does                                                |
-| ----------------------- | -------- | ----------------------------------------------------------- |
-| `name`                  |          | The name, which every switch needs, and what it is known by |
-| `type`                  | `switch` | `switch` or `dimmer`                                        |
-| `autoOff`               | `true`   | Whether the switch turns itself off                         |
-| `autoOffAfterInSeconds` | `1`      | How long it stays on, in seconds                            |
-| `sensor`                | `none`   | `none`, or a sensor of the table in [Sensors](#sensors)     |
-| `group`                 |          | The name of the group the switch is in                      |
+Each entry of `switches` has:
+
+| Setting                 | Default | What it does                                                |
+| ----------------------- | ------- | ----------------------------------------------------------- |
+| `name`                  |         | The name, which every switch needs, and what it is known by |
+| `autoOff`               | `true`  | Whether the switch turns itself off                         |
+| `autoOffAfterInSeconds` | `1`     | How long it stays on, in seconds                            |
+| `sensor`                | `none`  | `none`, or a sensor of the table in [Sensors](#sensors)     |
+| `group`                 |         | The name of the group the switch is in                      |
+
+Each entry of `dimmers`, which can be left out, has a `name`, which no switch or other dimmer has, and can have a `group`, as for a switch. The brightness is not in the file: Matter keeps it.
 
 Each entry of `groups`, which can be left out, has:
 
@@ -142,10 +145,10 @@ Each entry of `groups`, which can be left out, has:
 - **A switch appears as an outlet**, and a dimmer as a light. An outlet is the on/off device every Matter app shows. Apple Home can show it as a switch: choose **Show As** in the settings of the accessory.
 - **A second press does not add time.** Turning on a momentary switch that is already on does not make it stay on longer. Turn it off and on again to start the time again.
 - **An app can miss a short press.** If a sensor or an automation does not react to a momentary switch, make the switch stay on for longer.
-- **The name is the identity of a switch.** A switch renamed in the configuration file is a new device in your Matter apps.
-- **Changing the kind of sensor makes a new device**, such as from `motion` to `contact`. So does changing a switch into a dimmer or back, though its sensor stays the device it is.
+- **The name is the identity of a switch or a dimmer.** One renamed in the configuration file is a new device in your Matter apps.
+- **Changing the kind of sensor makes a new device**, such as from `motion` to `contact`.
 - **A power-on setting goes before a pause.** Some apps can set whether a switch is on or off after a restart. That also changes a paused switch, and a pause switch that has it.
-- **A device that comes back can be a new one.** If you take a switch, a sensor or a pause switch out of the configuration and add it back later, it can come back as a new device in your Matter apps.
+- **A device that comes back can be a new one.** If you take a switch, a dimmer, a sensor or a pause switch out of the configuration and add it back later, it can come back as a new device in your Matter apps.
 
 ## Development
 
@@ -166,7 +169,7 @@ The plugin's source is in [src](./src), and its tests follow the same layout und
 | -------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | [module.ts](./src/module.ts)           | The platform: the Matterbridge entry point, which registers the devices and brings them in line at a start |
 | [config.ts](./src/config.ts)           | The configuration: its model and its validation                                                            |
-| [switchRules.ts](./src/switchRules.ts) | What a valid switch or group is, for the plugin and the setup page                                         |
+| [switchRules.ts](./src/switchRules.ts) | What a valid switch, dimmer or group is, for the plugin and the setup page                                 |
 | [setup/](./src/setup)                  | The REST API of the setup page                                                                             |
 | [devices/](./src/devices)              | One file for each kind of device, what they share, and how they are created and linked                     |
 

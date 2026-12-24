@@ -28,7 +28,7 @@ body {
 }
 
 main {
-  max-width: 64rem;
+  max-width: 60rem;
   margin: 0 auto;
   padding: 1.5rem 1.5rem 2.5rem;
   display: flex;
@@ -288,17 +288,17 @@ section {
   gap: 0.4rem;
 }
 
-.groups {
+.compact {
   margin-bottom: 1.5rem;
 }
 
-.groups ul {
+.compact ul {
   margin: 0.25rem 0 0;
   padding: 0;
   list-style: none;
 }
 
-.groups li {
+.compact li {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -307,7 +307,7 @@ section {
   border-top: 1px solid var(--line);
 }
 
-.groups .name-cell {
+.compact .name-cell {
   flex: 1 1 14rem;
 }
 
@@ -330,6 +330,7 @@ td input[type='text'],
 td select,
 td .button,
 li input[type='text'],
+li select,
 li .button {
   height: 2.5rem;
 }
@@ -377,7 +378,7 @@ footer .notice {
 }
 
 /* No room for a table: each switch is a block, with its name over the rest. */
-@media (max-width: 58rem) {
+@media (max-width: 54rem) {
   main {
     padding: 1rem 1rem 1.5rem;
   }
@@ -411,7 +412,7 @@ footer .notice {
   }
 
   .name-cell,
-  .groups .name-cell {
+  .compact .name-cell {
     flex: 1 0 100%;
   }
 }

@@ -6,6 +6,7 @@
 
 import {
   countChanges,
+  createDimmer,
   createGroup,
   createRow,
   findProblems,
@@ -18,18 +19,19 @@ import {
   toSwitch,
   view,
 } from '../../apps/frontend/src/state.js';
-import type { GroupSettings, SwitchSettings } from '../../src/switchRules.js';
+import type { DimmerSettings, GroupSettings, SwitchSettings } from '../../src/switchRules.js';
 
-const gate: SwitchSettings = { name: 'Gate', type: 'switch', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
+const gate: SwitchSettings = { name: 'Gate', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
 
 /**
  * Load switches into the page
  *
  * @param {SwitchSettings[]} switches The stored switches.
  * @param {GroupSettings[]} [groups] The stored groups.
+ * @param {DimmerSettings[]} [dimmers] The stored dimmers.
  */
-function load(switches: SwitchSettings[], groups: GroupSettings[] = []): void {
-  showStored({ groups, switches, revision: 'now', needsRestart: false });
+function load(switches: SwitchSettings[], groups: GroupSettings[] = [], dimmers: DimmerSettings[] = []): void {
+  showStored({ groups, switches, dimmers, revision: 'now', needsRestart: false });
 }
 
 describe('the state of the setup page', () => {
@@ -48,7 +50,7 @@ describe('the state of the setup page', () => {
   test('should find the problem of a name in the row whose name can be corrected', () => {
     load([gate]);
     view.rows.unshift(createRow({ name: 'Gate' }));
-    expect([...findProblems()]).toEqual([[view.rows[0].key, 'Another switch has this name']]);
+    expect([...findProblems()]).toEqual([[view.rows[0].key, 'Another switch or dimmer has this name']]);
   });
 
   test('should tell which field corrects a problem', () => {
@@ -89,8 +91,9 @@ describe('the state of the setup page', () => {
         { ...gate, group: 'Gates' },
         { ...gate, name: 'House' },
       ],
+      dimmers: [{ name: 'Evening', group: 'Gates' }, { name: 'Night' }],
     };
-    load(setup.switches, setup.groups);
+    load(setup.switches, setup.groups, setup.dimmers);
     expect(view.groups[0].isNameFixed).toBe(true);
     expect(toSetup()).toEqual(setup);
     const doors = createGroup({ name: 'Gates' });
@@ -123,9 +126,32 @@ describe('the state of the setup page', () => {
     expect(countChanges().takesDevicesAway).toBe(true);
     view.rows[0].sensor = 'motion';
     expect(countChanges().takesDevicesAway).toBe(false);
-    view.rows[0].type = 'dimmer';
-    expect(countChanges()).toMatchObject({ changed: 1, takesDevicesAway: true });
-    expect(toSwitch(view.rows[0]).type).toBe('dimmer');
+  });
+
+  test('should count the changes to the dimmers, and tell when one leaves Matter', () => {
+    load([], [{ name: 'Lamps', pauseSwitch: false }], [{ name: 'Night' }, { name: 'Evening' }]);
+    expect(view.dimmers.map(({ name, isNameFixed }) => [name, isNameFixed])).toEqual([
+      ['Evening', true],
+      ['Night', true],
+    ]);
+    view.dimmers[0].group = view.groups[0].key;
+    view.dimmers.push(createDimmer({ name: 'Porch' }));
+    expect(countChanges()).toEqual({ added: 1, changed: 1, deleted: 0, takesDevicesAway: false });
+    view.dimmers.splice(1, 1);
+    expect(countChanges()).toEqual({ added: 1, changed: 1, deleted: 1, takesDevicesAway: true });
+    expect(toSetup().dimmers).toEqual([{ name: 'Evening', group: 'Lamps' }, { name: 'Porch' }]);
+  });
+
+  test('should find a name that a switch and a dimmer have in the one whose name can be corrected', () => {
+    load([gate], [], [{ name: 'Evening' }]);
+    view.rows.push(createRow({ name: ' Evening ' }));
+    view.dimmers.push(createDimmer({ name: 'Gate' }));
+    const problem = 'Another switch or dimmer has this name';
+    expect([...findProblems()]).toEqual([
+      [view.rows[1].key, problem],
+      [view.dimmers[1].key, problem],
+    ]);
+    expect(getNextName('Evening')).toBe('Evening 2');
   });
 
   test('should sort what is stored by name, and leave what is added where it is', () => {
