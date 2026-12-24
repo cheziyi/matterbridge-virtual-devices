@@ -32,6 +32,7 @@ import {
   getNextName,
   getProblemField,
   getShownRows,
+  isFromOldPlugin,
   type GroupRow,
   type Row,
   showStored,
@@ -50,7 +51,8 @@ export async function loadSetup(): Promise<void> {
   const reply = await api('GET setup');
   view.isBusy = false;
   view.error = reply.ok ? '' : reply.error;
-  if (reply.ok) showStored(reply.state);
+  if (reply.ok && isFromOldPlugin(reply.state)) view.error = 'The plugin was updated. Restart Matterbridge to finish the update, then try again.';
+  else if (reply.ok) showStored(reply.state);
   render();
 }
 

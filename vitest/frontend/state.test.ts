@@ -14,6 +14,7 @@ import {
   getProblemField,
   getShownRows,
   hasChanges,
+  isFromOldPlugin,
   showStored,
   toSetup,
   toSwitch,
@@ -45,6 +46,11 @@ describe('the state of the setup page', () => {
       ['Gate', false],
     ]);
     expect(hasChanges()).toBe(false);
+  });
+
+  test('should tell a plugin that does not know dimmers yet', () => {
+    expect(isFromOldPlugin({ groups: [], switches: [gate], revision: 'now', needsRestart: false })).toBe(true);
+    expect(isFromOldPlugin({ groups: [], switches: [], dimmers: [], revision: 'now', needsRestart: false })).toBe(false);
   });
 
   test('should find the problem of a name in the row whose name can be corrected', () => {

@@ -22,7 +22,8 @@
  */
 
 import { dimmableLight, type MatterbridgeEndpoint } from 'matterbridge';
-import { OnOff } from 'matterbridge/matter/clusters';
+import { MatterbridgeLevelControlServer } from 'matterbridge/behaviors';
+import { LevelControl, OnOff } from 'matterbridge/matter/clusters';
 
 import type { DimmerSettings } from '../switchRules.js';
 import type { EndpointIds } from './endpointIds.js';
@@ -38,6 +39,36 @@ const brightnessCommands = [
   'LevelControl.step',
   'LevelControl.stepWithOnOff',
 ] as const;
+
+/**
+ * Add the brightness of a dimmer to its endpoint, which a scene cannot change while the dimmer is paused either
+ *
+ * A scene sets the brightness without any of the commands, so it is refused in the method that both come to. Matter then
+ * goes on with the rest of the scene.
+ *
+ * @param {MatterbridgeEndpoint} endpoint The endpoint of the dimmer.
+ * @param {() => boolean} isPaused Tells whether the dimmer is paused at the moment.
+ * @returns {void}
+ */
+function addBrightness(endpoint: MatterbridgeEndpoint, isPaused: () => boolean): void {
+  /** The server Matterbridge has for a light, held while the dimmer is paused. */
+  class PausableLevelControlServer extends MatterbridgeLevelControlServer.with(LevelControl.Feature.OnOff, LevelControl.Feature.Lighting) {
+    override async moveToLevelLogic(level: number, transitionTime: number | null, withOnOff: boolean, options?: LevelControl.Options): Promise<void> {
+      if (isPaused()) refuse(endpoint, 'dimmer', 'Brightness not changed');
+      await super.moveToLevelLogic(level, transitionTime, withOnOff, options);
+    }
+  }
+  // As `createDefaultLevelControlClusterServer` does: at full brightness, until an app sets another one.
+  endpoint.behaviors.require(PausableLevelControlServer, {
+    currentLevel: 254,
+    minLevel: 1,
+    maxLevel: 254,
+    onLevel: null,
+    remainingTime: 0,
+    startUpCurrentLevel: null,
+    options: { executeIfOff: false, coupleColorTempToLevel: false },
+  });
+}
 
 /** A virtual dimmer: a dimmable light, which Matter keeps the brightness of. */
 export class VirtualDimmer implements VirtualDevice {
@@ -60,9 +91,9 @@ export class VirtualDimmer implements VirtualDevice {
       ids,
     })
       // With the Lighting feature, which a light must have.
-      .createDefaultOnOffClusterServer(false)
-      .createDefaultLevelControlClusterServer()
-      .addRequiredClusters();
+      .createDefaultOnOffClusterServer(false);
+    addBrightness(this.endpoint, isPaused);
+    this.endpoint.addRequiredClusters();
     refuseOnOffWhilePaused(this.endpoint, 'dimmer', isPaused);
     for (const command of brightnessCommands) {
       this.endpoint.addCommandHandler(command, () => {

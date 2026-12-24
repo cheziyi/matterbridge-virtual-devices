@@ -207,6 +207,19 @@ export function showStored(setup: SetupState): void {
   view.loadedDevices = getAllRows().flatMap(getDevices);
 }
 
+/**
+ * Tell whether a reply comes from a plugin as old as before the dimmers
+ *
+ * Matterbridge serves the page of an update at once, while the plugin of before runs until the restart. It would drop
+ * the dimmers it is sent.
+ *
+ * @param {Partial<SetupState>} setup What the plugin sent.
+ * @returns {boolean} True when Matterbridge has to be restarted first.
+ */
+export function isFromOldPlugin(setup: Partial<SetupState>): boolean {
+  return setup.dimmers === undefined;
+}
+
 function toGroup(key?: number): { group?: string } {
   const group = view.groups.find((other) => other.key === key);
   return group === undefined ? {} : { group: group.name.trim() };

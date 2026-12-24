@@ -80,6 +80,7 @@ function createBooleanKind(deviceType: DeviceTypeDefinition, serialSuffix: strin
  *
  * Edge cases:
  *  - the alarm is as it should be, such as after a restart -> no event, which could notify again
+ *  - it still shows a self-test that a restart cut short -> it shows its state again, without an event
  *
  * @param {MatterbridgeEndpoint} endpoint The endpoint of the alarm.
  * @param {'smoke' | 'co'} substance What the alarm is for.
@@ -90,9 +91,13 @@ async function writeAlarm(endpoint: MatterbridgeEndpoint, substance: 'smoke' | '
   const { AlarmState, ExpressedState } = SmokeCoAlarm;
   const attribute = `${substance}State` as const;
   const state = isDetected ? AlarmState.Critical : AlarmState.Normal;
-  if (endpoint.getAttribute(SmokeCoAlarm, attribute) === state) return;
   const alarm = substance === 'smoke' ? ExpressedState.SmokeAlarm : ExpressedState.CoAlarm;
-  await endpoint.setCluster(SmokeCoAlarm, { [attribute]: state, expressedState: isDetected ? alarm : ExpressedState.Normal });
+  const expressedState = isDetected ? alarm : ExpressedState.Normal;
+  if (endpoint.getAttribute(SmokeCoAlarm, attribute) === state) {
+    if (endpoint.getAttribute(SmokeCoAlarm, 'testInProgress') !== true) await endpoint.setAttribute(SmokeCoAlarm, 'expressedState', expressedState);
+    return;
+  }
+  await endpoint.setCluster(SmokeCoAlarm, { [attribute]: state, expressedState });
   if (isDetected) await endpoint.triggerEvent(SmokeCoAlarm, `${substance}Alarm`, { alarmSeverityLevel: AlarmState.Critical });
   // oxlint-disable-next-line unicorn/no-useless-undefined -- the event has no payload, and the parameter is required
   else await endpoint.triggerEvent(SmokeCoAlarm, 'allClear', undefined);

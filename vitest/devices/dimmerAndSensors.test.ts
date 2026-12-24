@@ -9,7 +9,9 @@
  * The tests in this unit are supposed to run sequentially because they depend on the Matter state.
  */
 
+import { ScenesManagementServer } from 'matterbridge/matter/behaviors';
 import { BooleanState, LevelControl, OnOff, SmokeCoAlarm } from 'matterbridge/matter/clusters';
+import { FabricIndex } from 'matterbridge/matter/types';
 import { addDevice, aggregator, createServerNode, createTestEnvironment, setupTest, startServerNode, stopServerNode } from 'matterbridge/test-utils/vitest';
 
 import { createDevices } from '../../src/devices/createDevices.js';
@@ -36,7 +38,11 @@ describe('dimmers and sensors in Matter', () => {
     await startServerNode();
     const settings: Omit<SwitchSettings, 'name'> = { autoOff: false, autoOffAfterInSeconds: 1, sensor: 'none' };
     const switches: SwitchSettings[] = sensors.map((sensor) => ({ ...settings, name: sensor, sensor }));
-    devices = createDevices({ groups: [{ name: 'Lamps', pauseSwitch: true }], switches, dimmers: [{ name: 'Dimmer', group: 'Lamps' }] }, 0xfff1, new EndpointIds());
+    devices = createDevices(
+      { groups: [{ name: 'Lamps', pauseSwitch: true }], switches, dimmers: [{ name: 'Dimmer', group: 'Lamps' }, { name: 'Night' }] },
+      0xfff1,
+      new EndpointIds(),
+    );
     for (const { endpoint } of devices) expect(await addDevice(aggregator, endpoint)).toBe(true);
     for (const device of devices) await device.configure?.();
   }
@@ -56,10 +62,11 @@ describe('dimmers and sensors in Matter', () => {
   /**
    * Read the state of a dimmer
    *
+   * @param {string} [name] The name of the dimmer.
    * @returns {unknown[]} Whether it is on, and its level.
    */
-  function readDimmer(): unknown[] {
-    return [find('Dimmer').getAttribute(OnOff, 'onOff'), find('Dimmer').getAttribute(LevelControl, 'currentLevel')];
+  function readDimmer(name = 'Dimmer'): unknown[] {
+    return [find(name).getAttribute(OnOff, 'onOff'), find(name).getAttribute(LevelControl, 'currentLevel')];
   }
 
   beforeAll(async () => {
@@ -99,6 +106,32 @@ describe('dimmers and sensors in Matter', () => {
     await find('Lamps Paused').invokeBehaviorCommand(OnOff, 'off');
   });
 
+  test('should have a scene set a dimmer, and not a paused one', async () => {
+    const fabric = FabricIndex(1);
+    const dimmer = find('Dimmer');
+    const dim = async (level: number): Promise<unknown> => dimmer.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', { level, transitionTime: 0, ...options });
+    const recall = async (): Promise<void> => {
+      await dimmer.act(async (agent) => agent.get(ScenesManagementServer).recallGlobalScene(fabric));
+    };
+    await dim(200);
+    await dimmer.act((agent) => agent.get(ScenesManagementServer).storeGlobalScene(fabric));
+    await dim(60);
+    await recall();
+    expect(readDimmer()).toEqual([true, 200]);
+    await dim(60);
+    await find('Lamps Paused').invokeBehaviorCommand(OnOff, 'on');
+    await recall();
+    expect(readDimmer()).toEqual([true, 60]);
+    // Off, with a scene that would turn it on.
+    await find('Lamps Paused').invokeBehaviorCommand(OnOff, 'off');
+    await dimmer.invokeBehaviorCommand(OnOff, 'off');
+    await find('Lamps Paused').invokeBehaviorCommand(OnOff, 'on');
+    await recall();
+    expect(readDimmer()).toEqual([false, 60]);
+    await find('Lamps Paused').invokeBehaviorCommand(OnOff, 'off');
+    await dimmer.invokeBehaviorCommand(OnOff, 'on');
+  });
+
   test.each(['leak', 'freeze', 'rain'])('should have a %s sensor detect something while its switch is on', async (name) => {
     const isDetected = (): unknown => find(`${name} Sensor`).getAttribute(BooleanState, 'stateValue');
     expect(isDetected()).toBe(false);
@@ -131,10 +164,19 @@ describe('dimmers and sensors in Matter', () => {
   test('should keep the brightness, and an alarm that went off, through a restart', async () => {
     await find('smoke').invokeBehaviorCommand(OnOff, 'on');
     await vi.waitFor(() => expect(find('smoke Sensor').getAttribute(SmokeCoAlarm, 'smokeState')).toBe(AlarmState.Critical));
+    await find('Night').invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', { level: 90, transitionTime: 0, ...options });
+    await find('Night').invokeBehaviorCommand(OnOff, 'off');
+    // A self-test, which goes on when the devices are configured, and which the restart cuts short.
+    const readExpressed = (): unknown => find('carbonMonoxide Sensor').getAttribute(SmokeCoAlarm, 'expressedState');
+    await find('carbonMonoxide Sensor').invokeBehaviorCommand(SmokeCoAlarm, 'selfTestRequest');
+    for (const device of devices) await device.configure?.();
+    expect(readExpressed()).toBe(ExpressedState.Testing);
     // Closing the server keeps the storage of its endpoints, as a restart of Matterbridge does.
     await stopServerNode();
     await start();
     expect(readDimmer()).toEqual([true, 60]);
+    expect(readDimmer('Night')).toEqual([false, 90]);
+    expect(readExpressed()).toBe(ExpressedState.Normal);
     expect(find('smoke Sensor').getAttribute(SmokeCoAlarm, 'smokeState')).toBe(AlarmState.Critical);
     expect(find('smoke Sensor').getAttribute(SmokeCoAlarm, 'expressedState')).toBe(ExpressedState.SmokeAlarm);
   });

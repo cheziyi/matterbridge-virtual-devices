@@ -19,7 +19,7 @@
     },
     "debug": {
       "title": "Enable Debug",
-      "description": "Enable debug mode for the plugin. Only for debugging purposes, not recommended for production use. The switches are not set up here but in the setup page: click the globe in the row of the plugin on the home page.",
+      "description": "Enable debug mode for the plugin. Only for debugging purposes, not recommended for production use. The switches, the dimmers and the groups are not set up here but in the setup page: click the globe in the row of the plugin on the home page.",
       "type": "boolean",
       "default": false
     },

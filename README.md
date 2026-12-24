@@ -15,7 +15,7 @@ It is a [Matterbridge](https://matterbridge.io) plugin, similar to homebridge-du
 
 ## Why this plugin
 
-- **Many switches at a glance.** The setup page has one line for each device, a search, and a way to add a whole list of names at once: see [Setup page](#setup-page).
+- **Many switches at a glance.** The setup page has one line for each device, a search for your switches, and a way to add a whole list of names at once: see [Setup page](#setup-page).
 - **Switches that turn themselves off.** A momentary switch goes off after the time you set, from 0.1 seconds to a day, so it is ready to trigger your automation again.
 - **Switches that remember.** An ordinary switch stays on or off until something changes it, and keeps its state when Matterbridge restarts: use one for a guest or holiday mode.
 - **Dimmers that remember a number.** A dimmer is a light with a brightness, for automations that need more than on or off: see [Dimmers](#dimmers).
@@ -57,7 +57,9 @@ A saved switch keeps its name, by which Matter knows it. For another name, click
 
 A dimmer appears as a dimmable light. It starts at full brightness, and keeps the brightness an app sets while it is off and when Matterbridge restarts. Use one to keep a number for your automations, such as how bright the evening should be.
 
-Click **Add a dimmer** and name it. A dimmer has a list of its own in the setup page, with its name and its [group](#groups). It has no sensor and does not turn itself off: use a switch for that. Its name works as that of a switch does, and no switch can have the same one.
+Click **Add a dimmer** and name it. A dimmer has a list of its own in the setup page, with its name and its [group](#groups). It has no sensor and does not turn itself off: use a switch for that. No switch can have the same name. A saved dimmer keeps its name: for another one, add a new dimmer and delete the old one, which makes it a new device in your Matter apps.
+
+Turn a dimmer off to keep its brightness. An app that dims it down to 0 instead also turns it off, but it then comes back at the lowest brightness.
 
 ### Sensors
 
@@ -147,7 +149,7 @@ Each entry of `groups`, which can be left out, has:
 - **An app can miss a short press.** If a sensor or an automation does not react to a momentary switch, make the switch stay on for longer.
 - **The name is the identity of a switch or a dimmer.** One renamed in the configuration file is a new device in your Matter apps.
 - **Changing the kind of sensor makes a new device**, such as from `motion` to `contact`.
-- **A power-on setting goes before a pause.** Some apps can set whether a switch is on or off after a restart. That also changes a paused switch, and a pause switch that has it.
+- **A power-on setting goes before a pause.** Some apps can set whether a switch or a dimmer is on or off after a restart, and how bright a dimmer is. That also changes a paused one, and a pause switch that has it.
 - **A device that comes back can be a new one.** If you take a switch, a dimmer, a sensor or a pause switch out of the configuration and add it back later, it can come back as a new device in your Matter apps.
 
 ## Development
