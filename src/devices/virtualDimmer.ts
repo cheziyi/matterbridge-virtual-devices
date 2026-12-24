@@ -51,11 +51,13 @@ const brightnessCommands = [
  * @returns {void}
  */
 function addBrightness(endpoint: MatterbridgeEndpoint, isPaused: () => boolean): void {
+  const LightLevelControlServer = MatterbridgeLevelControlServer.with(LevelControl.Feature.OnOff, LevelControl.Feature.Lighting);
   /** The server Matterbridge has for a light, held while the dimmer is paused. */
-  class PausableLevelControlServer extends MatterbridgeLevelControlServer.with(LevelControl.Feature.OnOff, LevelControl.Feature.Lighting) {
-    override async moveToLevelLogic(level: number, transitionTime: number | null, withOnOff: boolean, options?: LevelControl.Options): Promise<void> {
+  class PausableLevelControlServer extends LightLevelControlServer {
+    // Passed on as they are: the type of the transition time is not the same in every version of Matterbridge.
+    override async moveToLevelLogic(...args: Parameters<InstanceType<typeof LightLevelControlServer>['moveToLevelLogic']>): Promise<void> {
       if (isPaused()) refuse(endpoint, 'dimmer', 'Brightness not changed');
-      await super.moveToLevelLogic(level, transitionTime, withOnOff, options);
+      await super.moveToLevelLogic(...args);
     }
   }
   // As `createDefaultLevelControlClusterServer` does: at full brightness, until an app sets another one.
