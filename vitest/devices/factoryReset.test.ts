@@ -46,7 +46,7 @@ describe('virtual devices when the Matter node is reset to factory defaults', ()
     await createServerNode(6320);
     await startServerNode();
     [sensor, virtualSwitch] = createDevices(
-      { groups: [], switches: [{ name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 0.3, sensor: 'motion' }] },
+      { groups: [], switches: [{ name: 'Doorbell', type: 'switch', autoOff: true, autoOffAfterInSeconds: 0.3, sensor: 'motion' }] },
       0xfff1,
       new EndpointIds(),
     );

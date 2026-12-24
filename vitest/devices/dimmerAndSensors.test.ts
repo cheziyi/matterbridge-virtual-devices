@@ -1,0 +1,140 @@
+/**
+ * @file vitest/devices/dimmerAndSensors.test.ts
+ * @description This file contains the tests for the dimmer and the sensors that are more than on or off, as Matter runs them.
+ * @author Calvin Che
+ */
+
+/**
+ * WARNING!!!
+ * The tests in this unit are supposed to run sequentially because they depend on the Matter state.
+ */
+
+import { BooleanState, LevelControl, OnOff, SmokeCoAlarm } from 'matterbridge/matter/clusters';
+import { addDevice, aggregator, createServerNode, createTestEnvironment, setupTest, startServerNode, stopServerNode } from 'matterbridge/test-utils/vitest';
+
+import { createDevices } from '../../src/devices/createDevices.js';
+import { EndpointIds } from '../../src/devices/endpointIds.js';
+import type { VirtualDevice } from '../../src/devices/virtualDevice.js';
+import type { SensorType, SwitchSettings } from '../../src/switchRules.js';
+
+await setupTest('VirtualDimmerAndSensors', false);
+
+const { AlarmState, ExpressedState } = SmokeCoAlarm;
+const sensors: SensorType[] = ['leak', 'freeze', 'rain', 'smoke', 'carbonMonoxide'];
+const options = { optionsMask: {}, optionsOverride: {} };
+
+describe('dimmers and sensors in Matter', () => {
+  let devices: VirtualDevice[];
+
+  /**
+   * Create the devices and add them to the running node, as a start of Matterbridge does
+   *
+   * @returns {Promise<void>} Resolves when they are configured.
+   */
+  async function start(): Promise<void> {
+    await createServerNode(6340);
+    await startServerNode();
+    const settings: Omit<SwitchSettings, 'name'> = { type: 'switch', autoOff: false, autoOffAfterInSeconds: 1, sensor: 'none' };
+    const switches: SwitchSettings[] = [{ ...settings, name: 'Dimmer', type: 'dimmer', group: 'Lamps' }, ...sensors.map((sensor) => ({ ...settings, name: sensor, sensor }))];
+    devices = createDevices({ groups: [{ name: 'Lamps', pauseSwitch: true }], switches }, 0xfff1, new EndpointIds());
+    for (const { endpoint } of devices) expect(await addDevice(aggregator, endpoint)).toBe(true);
+    for (const device of devices) await device.configure?.();
+  }
+
+  /**
+   * Find the endpoint of a device
+   *
+   * @param {string} name The name of the device.
+   * @returns {VirtualDevice['endpoint']} The endpoint.
+   */
+  function find(name: string): VirtualDevice['endpoint'] {
+    const device = devices.find(({ endpoint }) => endpoint.deviceName === name);
+    if (device === undefined) throw new Error(`No device is named ${name}`);
+    return device.endpoint;
+  }
+
+  /**
+   * Read the state of a dimmer
+   *
+   * @returns {unknown[]} Whether it is on, and its level.
+   */
+  function readDimmer(): unknown[] {
+    return [find('Dimmer').getAttribute(OnOff, 'onOff'), find('Dimmer').getAttribute(LevelControl, 'currentLevel')];
+  }
+
+  beforeAll(async () => {
+    await createTestEnvironment();
+    await start();
+  });
+
+  afterAll(async () => {
+    await stopServerNode();
+    vi.restoreAllMocks();
+  });
+
+  test('should start a dimmer off and at full brightness, and keep the brightness while it is off', async () => {
+    expect(readDimmer()).toEqual([false, 254]);
+    await find('Dimmer').invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', { level: 100, transitionTime: 0, ...options });
+    expect(readDimmer()).toEqual([true, 100]);
+    await find('Dimmer').invokeBehaviorCommand(LevelControl, 'moveToLevel', { level: 60, transitionTime: 0, ...options });
+    await find('Dimmer').invokeBehaviorCommand(OnOff, 'off');
+    expect(readDimmer()).toEqual([false, 60]);
+    await find('Dimmer').invokeBehaviorCommand(OnOff, 'on');
+    expect(readDimmer()).toEqual([true, 60]);
+  });
+
+  test('should refuse to dim a paused dimmer, or to turn it off by dimming it', async () => {
+    const dimmer = find('Dimmer');
+    const refusal = 'The switch is paused';
+    await find('Lamps Paused').invokeBehaviorCommand(OnOff, 'on');
+    await expect(dimmer.invokeBehaviorCommand(LevelControl, 'moveToLevel', { level: 200, transitionTime: 0, ...options })).rejects.toThrow(refusal);
+    await expect(dimmer.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', { level: 1, transitionTime: 0, ...options })).rejects.toThrow(refusal);
+    await expect(dimmer.invokeBehaviorCommand(LevelControl, 'move', { moveMode: LevelControl.MoveMode.Up, rate: null, ...options })).rejects.toThrow(refusal);
+    await expect(dimmer.invokeBehaviorCommand(LevelControl, 'moveWithOnOff', { moveMode: LevelControl.MoveMode.Down, rate: null, ...options })).rejects.toThrow(refusal);
+    const step = { stepMode: LevelControl.StepMode.Down, stepSize: 50, transitionTime: 0, ...options };
+    await expect(dimmer.invokeBehaviorCommand(LevelControl, 'step', step)).rejects.toThrow(refusal);
+    await expect(dimmer.invokeBehaviorCommand(LevelControl, 'stepWithOnOff', step)).rejects.toThrow(refusal);
+    expect(readDimmer()).toEqual([true, 60]);
+    await find('Lamps Paused').invokeBehaviorCommand(OnOff, 'off');
+  });
+
+  test.each(['leak', 'freeze', 'rain'])('should have a %s sensor detect something while its switch is on', async (name) => {
+    const isDetected = (): unknown => find(`${name} Sensor`).getAttribute(BooleanState, 'stateValue');
+    expect(isDetected()).toBe(false);
+    await find(name).invokeBehaviorCommand(OnOff, 'on');
+    await vi.waitFor(() => expect(isDetected()).toBe(true));
+    await find(name).invokeBehaviorCommand(OnOff, 'off');
+    await vi.waitFor(() => expect(isDetected()).toBe(false));
+  });
+
+  test.each([
+    ['smoke', 'smokeState', 'smokeAlarm', ExpressedState.SmokeAlarm],
+    ['carbonMonoxide', 'coState', 'coAlarm', ExpressedState.CoAlarm],
+  ] as const)('should have a %s alarm go off while its switch is on, with one event for each change', async (name, attribute, event, expressed) => {
+    const alarm = find(`${name} Sensor`);
+    const triggerEvent = vi.spyOn(alarm, 'triggerEvent');
+    const read = (): unknown[] => [alarm.getAttribute(SmokeCoAlarm, attribute), alarm.getAttribute(SmokeCoAlarm, 'expressedState')];
+    expect(read()).toEqual([AlarmState.Normal, ExpressedState.Normal]);
+    await find(name).invokeBehaviorCommand(OnOff, 'on');
+    await vi.waitFor(() => expect(triggerEvent).toHaveBeenCalledWith(SmokeCoAlarm, event, { alarmSeverityLevel: AlarmState.Critical }));
+    expect(read()).toEqual([AlarmState.Critical, expressed]);
+    for (const device of devices) await device.configure?.();
+    expect(triggerEvent).toHaveBeenCalledTimes(1);
+    await find(name).invokeBehaviorCommand(OnOff, 'off');
+    await vi.waitFor(() => expect(triggerEvent).toHaveBeenCalledWith(SmokeCoAlarm, 'allClear', undefined));
+    expect(await triggerEvent.mock.results[0].value).toBe(true);
+    expect(await triggerEvent.mock.results[1].value).toBe(true);
+    expect(read()).toEqual([AlarmState.Normal, ExpressedState.Normal]);
+  });
+
+  test('should keep the brightness, and an alarm that went off, through a restart', async () => {
+    await find('smoke').invokeBehaviorCommand(OnOff, 'on');
+    await vi.waitFor(() => expect(find('smoke Sensor').getAttribute(SmokeCoAlarm, 'smokeState')).toBe(AlarmState.Critical));
+    // Closing the server keeps the storage of its endpoints, as a restart of Matterbridge does.
+    await stopServerNode();
+    await start();
+    expect(readDimmer()).toEqual([true, 60]);
+    expect(find('smoke Sensor').getAttribute(SmokeCoAlarm, 'smokeState')).toBe(AlarmState.Critical);
+    expect(find('smoke Sensor').getAttribute(SmokeCoAlarm, 'expressedState')).toBe(ExpressedState.SmokeAlarm);
+  });
+});

@@ -88,7 +88,7 @@ export function addSwitch(): void {
  * @returns {void}
  */
 export function duplicateSwitch(row: Row): void {
-  const copy = createRow({ name: getNextName(row.name), autoOff: row.autoOff, seconds: row.seconds, sensor: row.sensor, group: row.group });
+  const copy = createRow({ name: getNextName(row.name), type: row.type, autoOff: row.autoOff, seconds: row.seconds, sensor: row.sensor, group: row.group });
   view.rows.splice(view.rows.indexOf(row) + 1, 0, copy);
   // The copy has another name, which the search may not find.
   view.filter = '';

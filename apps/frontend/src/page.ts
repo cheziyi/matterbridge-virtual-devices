@@ -21,7 +21,7 @@
  * limitations under the License.
  */
 
-import type { SensorType } from '../../../src/switchRules.js';
+import type { SensorType, SwitchType } from '../../../src/switchRules.js';
 import {
   addGroup,
   addSeveral,
@@ -38,7 +38,18 @@ import {
 import { type Child, h } from './dom.js';
 import { countChanges, findProblems, getProblemField, getShownRows, type GroupRow, hasChanges, type Row, view } from './state.js';
 
-const sensorNames: Record<SensorType, string> = { none: 'No sensor', motion: 'Motion sensor', contact: 'Contact sensor' };
+const typeNames: Record<SwitchType, string> = { switch: 'Switch', dimmer: 'Dimmer' };
+
+const sensorNames: Record<SensorType, string> = {
+  none: 'No sensor',
+  motion: 'Motion sensor',
+  contact: 'Contact sensor',
+  leak: 'Leak sensor',
+  freeze: 'Freeze sensor',
+  rain: 'Rain sensor',
+  smoke: 'Smoke alarm',
+  carbonMonoxide: 'CO alarm',
+};
 
 function button(label: string, onclick: () => void, kind: 'primary' | 'quiet' = 'quiet', props: Record<string, unknown> = {}): HTMLButtonElement {
   return h('button', { type: 'button', class: `button ${kind}`, onclick, disabled: view.isBusy, ...props }, label);
@@ -144,7 +155,11 @@ function groupList(): HTMLElement {
     'section',
     { class: 'groups' },
     h('div', { class: 'heading' }, h('h2', {}, 'Groups'), button('Add a group', addGroup, 'quiet', { id: 'add-group' })),
-    h('p', { class: 'help' }, 'A group can have a pause switch, which is one more switch in your Matter apps. While it is on, nothing turns the switches of the group on or off.'),
+    h(
+      'p',
+      { class: 'help' },
+      'A group can have a pause switch, which is one more switch in your Matter apps. While it is on, nothing turns the switches of the group on or off, or dims them.',
+    ),
     view.groups.length > 0 ? h('ul', {}, ...view.groups.map(groupRow)) : null,
   );
 }
@@ -170,6 +185,22 @@ function switchRow(row: Row): HTMLElement {
     'tr',
     {},
     h('td', { class: 'name-cell' }, nameField(row), h('p', { id: `problem-${row.key}`, class: 'row-problem problem-text' })),
+    h(
+      'td',
+      {},
+      h(
+        'select',
+        {
+          'aria-label': `Type of ${label}`,
+          'disabled': view.isBusy,
+          'onchange': (event: Event) => {
+            row.type = (event.target as HTMLSelectElement).value as SwitchType;
+            refresh();
+          },
+        },
+        ...Object.entries(typeNames).map(([value, name]) => h('option', { value, selected: row.type === value }, name)),
+      ),
+    ),
     h(
       'td',
       {},
@@ -238,7 +269,7 @@ function switchList(): HTMLElement {
       h(
         'tr',
         {},
-        ...['Name', 'Turns itself off', 'Linked sensor', ...(view.groups.length > 0 ? ['Group'] : [])].map((name) => h('th', { scope: 'col' }, name)),
+        ...['Name', 'Type', 'Turns itself off', 'Linked sensor', ...(view.groups.length > 0 ? ['Group'] : [])].map((name) => h('th', { scope: 'col' }, name)),
         h('th', { scope: 'col' }, h('span', { class: 'visually-hidden' }, 'Actions')),
       ),
     ),
@@ -260,7 +291,7 @@ function severalForm(): HTMLElement {
         view.several = (event.target as HTMLTextAreaElement).value;
       },
     }),
-    h('p', { class: 'help' }, 'Each turns off after 1 second and has no sensor, until you change it in the list.'),
+    h('p', { class: 'help' }, 'Each is a switch that turns off after 1 second and has no sensor, until you change it in the list.'),
     h(
       'div',
       { class: 'actions' },
@@ -326,7 +357,11 @@ export function drawPage(): Child[] {
           button('Add a switch', addSwitch, 'primary'),
         ),
       ),
-      h('p', { class: 'help' }, 'A linked sensor is one more device in your Matter apps. While the switch is on, it detects motion or is open, which can start an automation.'),
+      h(
+        'p',
+        { class: 'help' },
+        'A dimmer is a light with a brightness. A linked sensor is one more device in your Matter apps. While the switch is on, it detects something, which can start an automation. Your apps take a smoke or CO alarm for a real one.',
+      ),
     ),
     view.isAddingSeveral ? severalForm() : null,
     view.rows.length > 0

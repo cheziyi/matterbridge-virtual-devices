@@ -9,7 +9,7 @@
 
 [![powered by](https://img.shields.io/badge/powered%20by-matterbridge-blue)](https://www.npmjs.com/package/matterbridge)
 
-Create virtual switches and sensors in Apple Home, Google Home, Alexa, Home Assistant and other Matter apps, **to trigger automations and scenes or to remember a state**. No hardware, no cloud and no account.
+Create virtual switches, dimmers and sensors in Apple Home, Google Home, Alexa, Home Assistant and other Matter apps, **to trigger automations and scenes or to remember a state**. No hardware, no cloud and no account.
 
 It is a [Matterbridge](https://matterbridge.io) plugin, similar to homebridge-dummy for Homebridge.
 
@@ -18,7 +18,8 @@ It is a [Matterbridge](https://matterbridge.io) plugin, similar to homebridge-du
 - **Many switches at a glance.** The setup page has one line for each switch, a search, and a way to add a whole list of names at once: see [Setup page](#setup-page).
 - **Switches that turn themselves off.** A momentary switch goes off after the time you set, from 0.1 seconds to a day, so it is ready to trigger your automation again.
 - **Switches that remember.** An ordinary switch stays on or off until something changes it, and keeps its state when Matterbridge restarts: use one for a guest or holiday mode.
-- **Sensors that follow a switch.** Add a motion or contact sensor to a switch, for notifications and for automations that start from a sensor: see [Sensors](#sensors).
+- **Dimmers that remember a number.** A dimmer is a light with a brightness, for automations that need more than on or off: see [Dimmers](#dimmers).
+- **Sensors that follow a switch.** Add a motion, contact, leak, freeze or rain sensor, or a smoke or carbon monoxide alarm, to a switch, for notifications and for automations that start from a sensor: see [Sensors](#sensors).
 - **It is built for restarts.** A sensor matches its switch again as soon as the plugin starts, and a momentary switch that was left on is turned off.
 
 ## Requirements
@@ -44,22 +45,38 @@ In the Matterbridge frontend, click the globe in the row of the plugin on the ho
 | Setting          | What it does                                                                                                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Name             | The name in your Matter apps: at most 32 bytes (32 plain letters), different for each switch                                                     |
+| Type             | **Switch**, on or off, or **Dimmer**, which also has a brightness: see [Dimmers](#dimmers)                                                       |
 | Turns itself off | **After** a time, from 0.1 to 86400 seconds: a momentary switch. **Never**: an ordinary switch, which stays on or off until something changes it |
-| Linked sensor    | **Motion** or **Contact**: add a sensor that follows the switch, see [Sensors](#sensors)                                                         |
+| Linked sensor    | Add a sensor that follows the switch: see [Sensors](#sensors)                                                                                    |
 | Group            | The group the switch is in, once there is one: see [Groups](#groups)                                                                             |
 
 **Add several** takes a list of names, one on each line. **Duplicate** adds a switch with the same settings. Nothing changes until you click **Save**, which saves the whole list, and the changes reach your Matter apps when you restart Matterbridge.
 
 A saved switch keeps its name, by which Matter knows it. For another name, click **Duplicate**, name the new switch and delete the old one. The new switch is a new device in your Matter apps, which has to be put in its room and its automations again. To change only what an app shows, rename the switch in that app.
 
+### Dimmers
+
+A dimmer appears as a dimmable light. It starts at full brightness, and keeps the brightness an app sets while it is off and when Matterbridge restarts. Everything else is as for a switch: it can turn itself off, have a sensor, and be in a group. For a dimmer that only keeps a number, set **Turns itself off** to **Never**.
+
+Changing the brightness of a dimmer that is on does not start its time again.
+
 ### Sensors
 
 A switch can have a sensor that follows it: turn the switch on, and the sensor detects something until the switch is off again. Use it for notifications, or in an app that starts an automation from a sensor and not from a switch.
 
-| Sensor    | While the switch is on | While it is off |
-| --------- | ---------------------- | --------------- |
-| `motion`  | Motion detected        | No motion       |
-| `contact` | Open                   | Closed          |
+| Sensor           | While the switch is on | While it is off |
+| ---------------- | ---------------------- | --------------- |
+| `motion`         | Motion detected        | No motion       |
+| `contact`        | Open                   | Closed          |
+| `leak`           | Water leak detected    | No leak         |
+| `freeze`         | Freezing detected      | No freezing     |
+| `rain`           | Rain detected          | No rain         |
+| `smoke`          | Smoke alarm            | No alarm        |
+| `carbonMonoxide` | Carbon monoxide alarm  | No alarm        |
+
+Not every app shows every kind of sensor: try one before you build on it.
+
+**Your apps cannot tell a virtual alarm from a real one.** A smoke or carbon monoxide alarm can send critical notifications, also to the people you share your home with, and start any automation you have for an emergency. These sensors detect nothing themselves, and do not replace a real detector.
 
 The sensor is a device of its own, named after its switch, such as `Doorbell Sensor`.
 
@@ -70,7 +87,7 @@ Click **Add a group** to put switches together, then choose the group on the lin
 A group with a **Pause switch** adds one more switch to your Matter apps, such as `Doorbells Paused` for the group `Doorbells`. While it is on, the switches of the group are paused:
 
 - They stay on or off, as they are, and so do their sensors. Your apps still show them.
-- Nothing turns them on or off. An app that tries is told that it did not work, and may show an error. Only a Matter scene stored in Matterbridge is reported as done, though it changes nothing.
+- Nothing turns them on or off, or dims them. An app that tries is told that it did not work, and may show an error. Only a Matter scene stored in Matterbridge is reported as done, though it changes nothing.
 - A switch that is on for a time still turns off when its time is over: a momentary switch, or one an app turned on for a while.
 
 Turn the pause switch off, and they work again. Pausing starts no automation of the switches, and lasts through a restart of Matterbridge.
@@ -95,17 +112,23 @@ The setup page stores the groups and the switches in `matterbridge-virtual-devic
   "name": "matterbridge-virtual-devices",
   "type": "DynamicPlatform",
   "groups": [{ "name": "Doorbells", "pauseSwitch": true }],
-  "switches": [{ "name": "Goodnight" }, { "name": "Doorbell", "autoOffAfterInSeconds": 5, "sensor": "motion", "group": "Doorbells" }, { "name": "Guest Mode", "autoOff": false }]
+  "switches": [
+    { "name": "Goodnight" },
+    { "name": "Doorbell", "autoOffAfterInSeconds": 5, "sensor": "motion", "group": "Doorbells" },
+    { "name": "Guest Mode", "autoOff": false },
+    { "name": "Evening Level", "type": "dimmer", "autoOff": false }
+  ]
 }
 ```
 
-| Setting                 | Default | What it does                                                |
-| ----------------------- | ------- | ----------------------------------------------------------- |
-| `name`                  |         | The name, which every switch needs, and what it is known by |
-| `autoOff`               | `true`  | Whether the switch turns itself off                         |
-| `autoOffAfterInSeconds` | `1`     | How long it stays on, in seconds                            |
-| `sensor`                | `none`  | `none`, `motion` or `contact`                               |
-| `group`                 |         | The name of the group the switch is in                      |
+| Setting                 | Default  | What it does                                                |
+| ----------------------- | -------- | ----------------------------------------------------------- |
+| `name`                  |          | The name, which every switch needs, and what it is known by |
+| `type`                  | `switch` | `switch` or `dimmer`                                        |
+| `autoOff`               | `true`   | Whether the switch turns itself off                         |
+| `autoOffAfterInSeconds` | `1`      | How long it stays on, in seconds                            |
+| `sensor`                | `none`   | `none`, or a sensor of the table in [Sensors](#sensors)     |
+| `group`                 |          | The name of the group the switch is in                      |
 
 Each entry of `groups`, which can be left out, has:
 
@@ -116,11 +139,11 @@ Each entry of `groups`, which can be left out, has:
 
 ## Good to know
 
-- **A switch appears as an outlet**, the on/off device every Matter app shows. Apple Home can show it as a switch: choose **Show As** in the settings of the accessory.
+- **A switch appears as an outlet**, and a dimmer as a light. An outlet is the on/off device every Matter app shows. Apple Home can show it as a switch: choose **Show As** in the settings of the accessory.
 - **A second press does not add time.** Turning on a momentary switch that is already on does not make it stay on longer. Turn it off and on again to start the time again.
 - **An app can miss a short press.** If a sensor or an automation does not react to a momentary switch, make the switch stay on for longer.
 - **The name is the identity of a switch.** A switch renamed in the configuration file is a new device in your Matter apps.
-- **Changing the kind of sensor makes a new device**, from `motion` to `contact` or back.
+- **Changing the kind of sensor makes a new device**, such as from `motion` to `contact`. So does changing a switch into a dimmer or back, though its sensor stays the device it is.
 - **A power-on setting goes before a pause.** Some apps can set whether a switch is on or off after a restart. That also changes a paused switch, and a pause switch that has it.
 - **A device that comes back can be a new one.** If you take a switch, a sensor or a pause switch out of the configuration and add it back later, it can come back as a new device in your Matter apps.
 

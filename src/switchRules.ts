@@ -33,8 +33,14 @@ export const minAutoOffInSeconds = 0.1;
 /** The longest time a switch can stay on, in seconds: one day. */
 export const maxAutoOffInSeconds = 86_400;
 
-/** The sensors a switch can have: none, a motion sensor or a contact sensor. */
-export const sensorTypes = ['none', 'motion', 'contact'] as const;
+/** What a switch can be: one that is on or off, or a dimmer, which also has a brightness. */
+export const switchTypes = ['switch', 'dimmer'] as const;
+
+/** What a switch is. */
+export type SwitchType = (typeof switchTypes)[number];
+
+/** The sensors a switch can have, or none. */
+export const sensorTypes = ['none', 'motion', 'contact', 'leak', 'freeze', 'rain', 'smoke', 'carbonMonoxide'] as const;
 
 /** The sensor of a switch. */
 export type SensorType = (typeof sensorTypes)[number];
@@ -49,6 +55,8 @@ const pauseSwitchNameSuffix = ' Paused';
 export interface SwitchSettings {
   /** The name of the switch in the Matter apps. */
   name: string;
+  /** What the switch is in the Matter apps. */
+  type: SwitchType;
   /** Whether the switch turns itself off after it was turned on. */
   autoOff: boolean;
   /** How long the switch stays on, in seconds. Not used without `autoOff`. */

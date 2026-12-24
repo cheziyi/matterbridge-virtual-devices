@@ -6,10 +6,10 @@
 
 import { createDevices } from '../../src/devices/createDevices.js';
 import { EndpointIds } from '../../src/devices/endpointIds.js';
-import type { SwitchSettings } from '../../src/switchRules.js';
+import type { SensorType, SwitchSettings } from '../../src/switchRules.js';
 
 const vendorId = 0xfff1;
-const doorbell: SwitchSettings = { name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
+const doorbell: SwitchSettings = { name: 'Doorbell', type: 'switch', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
 
 /**
  * Describe the devices created for a switch by what a Matter app knows them by
@@ -43,6 +43,23 @@ describe('createDevices', () => {
       ['Doorbell Sensor', 'VS-3a3c26151978089e-C', 'c724fda7ff99083dac9d5baebb7c08d1', 'Virtual Contact Sensor'],
       switchIdentity,
     ]);
+  });
+
+  test.each<[SensorType, string, string]>([
+    ['leak', 'L', 'Virtual Leak Sensor'],
+    ['freeze', 'F', 'Virtual Freeze Sensor'],
+    ['rain', 'R', 'Virtual Rain Sensor'],
+    ['smoke', 'S', 'Virtual Smoke Alarm'],
+    ['carbonMonoxide', 'CO', 'Virtual Carbon Monoxide Alarm'],
+  ])('should give a %s sensor a serial number of its own', (sensor, suffix, productName) => {
+    const [identity] = getIdentities({ ...doorbell, sensor });
+    expect(identity).toEqual(['Doorbell Sensor', `VS-3a3c26151978089e-${suffix}`, expect.any(String), productName]);
+  });
+
+  test('should create a dimmer as another device than a switch of its name, with the same sensor', () => {
+    const [sensor, dimmer] = getIdentities({ ...doorbell, type: 'dimmer', sensor: 'motion' });
+    expect(sensor[1]).toBe('VS-3a3c26151978089e-M');
+    expect(dimmer).toEqual(['Doorbell', 'VD-3a3c26151978089e', expect.any(String), 'Virtual Dimmer']);
   });
 
   test('should create the pause switch of a group before the switches in it, whose identities stay', () => {

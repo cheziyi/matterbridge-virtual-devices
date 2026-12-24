@@ -28,7 +28,7 @@ body {
 }
 
 main {
-  max-width: 60rem;
+  max-width: 64rem;
   margin: 0 auto;
   padding: 1.5rem 1.5rem 2.5rem;
   display: flex;
@@ -377,7 +377,7 @@ footer .notice {
 }
 
 /* No room for a table: each switch is a block, with its name over the rest. */
-@media (max-width: 54rem) {
+@media (max-width: 58rem) {
   main {
     padding: 1rem 1rem 1.5rem;
   }

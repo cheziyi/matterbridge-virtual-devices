@@ -37,6 +37,8 @@ import {
   type Setup,
   sensorTypes,
   type SwitchSettings,
+  type SwitchType,
+  switchTypes,
 } from './switchRules.js';
 
 /** The configuration of the platform, as Matterbridge stores it. */
@@ -86,6 +88,25 @@ function parseAutoOff(value: unknown, name: string, warn?: (message: string) => 
   if (isValidBoolean(value)) return value;
   if (value !== undefined) warn?.(`The auto off setting of the switch "${name}" is not true or false: the switch turns itself off`);
   return true;
+}
+
+/**
+ * Read what a switch is
+ *
+ * Edge cases:
+ *  - left out -> an ordinary switch, on or off
+ *  - not a type the plugin knows -> the same, with a warning
+ *
+ * @param {unknown} value The configured value.
+ * @param {string} name The name of the switch, for the warning.
+ * @param {(message: string) => void} [warn] Reports a value that was replaced.
+ * @returns {SwitchType} The type.
+ */
+function parseSwitchType(value: unknown, name: string, warn?: (message: string) => void): SwitchType {
+  if (value === undefined) return 'switch';
+  const type = switchTypes.find((other) => other === value);
+  if (type === undefined) warn?.(`The type of the switch "${name}" is not one of ${switchTypes.join(', ')}: it is a switch`);
+  return type ?? 'switch';
 }
 
 /**
@@ -188,6 +209,7 @@ function readGroup(entry: Record<string, unknown>, name: string, warn?: (message
 function readSwitch(entry: Record<string, unknown>, name: string, groups: readonly GroupSettings[], warn?: (message: string) => void): SwitchSettings {
   const settings: SwitchSettings = {
     name,
+    type: parseSwitchType(entry.type, name, warn),
     autoOff: parseAutoOff(entry.autoOff, name, warn),
     autoOffAfterInSeconds: parseAutoOffTime(entry.autoOffAfterInSeconds, name, warn),
     sensor: parseSensorType(entry.sensor, name, warn),

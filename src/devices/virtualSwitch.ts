@@ -21,25 +21,44 @@
  * limitations under the License.
  */
 
-import { type MatterbridgeEndpoint, onOffPlugInUnit } from 'matterbridge';
+import { dimmableLight, type MatterbridgeEndpoint, onOffPlugInUnit } from 'matterbridge';
 import { OnOff } from 'matterbridge/matter/clusters';
 import { Status, StatusResponseError } from 'matterbridge/matter/types';
 
-import type { SwitchSettings } from '../switchRules.js';
+import type { SwitchSettings, SwitchType } from '../switchRules.js';
 import type { EndpointIds } from './endpointIds.js';
 import { createSerial, createVirtualEndpoint, type OnOffListener, type OnOffSource, subscribeAcrossResets, type VirtualDevice } from './virtualDevice.js';
+
+/** The commands that change the brightness of a dimmer. Those with `WithOnOff` also turn it on or off, without the commands of a switch. */
+const brightnessCommands = [
+  'LevelControl.moveToLevel',
+  'LevelControl.moveToLevelWithOnOff',
+  'LevelControl.move',
+  'LevelControl.moveWithOnOff',
+  'LevelControl.step',
+  'LevelControl.stepWithOnOff',
+] as const;
 
 /**
  * Get the serial number of a switch
  *
+ * A dimmer has another one than an ordinary switch of the same name, so changing one into the other makes a new device: a
+ * Matter app does not expect a device it knows to become another one.
+ *
  * @param {string} name The name of the switch.
+ * @param {SwitchType} [type] What the switch is.
  * @returns {string} The serial number, such as `VS-0123456789abcdef`.
  */
-export function getSwitchSerial(name: string): string {
-  return createSerial('VS', name);
+export function getSwitchSerial(name: string, type: SwitchType = 'switch'): string {
+  return createSerial(type === 'dimmer' ? 'VD' : 'VS', name);
 }
 
-/** A virtual switch: an outlet, the on/off device type every Matter app shows, and the timer that turns it off. */
+/**
+ * A virtual switch and the timer that turns it off
+ *
+ * It is an outlet, the on/off device type every Matter app shows, or a dimmable light, which Matter also keeps the
+ * brightness of.
+ */
 export class VirtualSwitch implements VirtualDevice, OnOffSource {
   readonly endpoint: MatterbridgeEndpoint;
   private readonly config: SwitchSettings;
@@ -57,16 +76,19 @@ export class VirtualSwitch implements VirtualDevice, OnOffSource {
    */
   constructor(config: SwitchSettings, vendorId: number, ids: EndpointIds, isPaused: () => boolean) {
     this.config = config;
-    this.endpoint = createVirtualEndpoint(onOffPlugInUnit, {
+    const isDimmer = config.type === 'dimmer';
+    this.endpoint = createVirtualEndpoint(isDimmer ? dimmableLight : onOffPlugInUnit, {
       name: config.name,
-      serial: getSwitchSerial(config.name),
-      productName: 'Virtual Switch',
+      serial: getSwitchSerial(config.name, config.type),
+      productName: isDimmer ? 'Virtual Dimmer' : 'Virtual Switch',
       vendorId,
       ids,
     })
-      // With the Lighting feature, which an outlet must have.
-      .createDefaultOnOffClusterServer(false)
-      .addRequiredClusters();
+      // With the Lighting feature, which an outlet and a light must have.
+      .createDefaultOnOffClusterServer(false);
+    // At full brightness, until an app sets another one.
+    if (isDimmer) this.endpoint.createDefaultLevelControlClusterServer();
+    this.endpoint.addRequiredClusters();
     // Every command that turns a switch on or off calls `on` or `off` first, and is undone when that throws. The app is
     // told, since one that heard nothing went wrong could show the switch as it asked for. `onWithTimedOff` is refused
     // before it starts its timer, which would not be undone.
@@ -74,6 +96,13 @@ export class VirtualSwitch implements VirtualDevice, OnOffSource {
       this.endpoint.addCommandHandler(command, () => {
         if (!isPaused() || (command === 'OnOff.off' && this.isTimeUp())) return;
         this.endpoint.log.info(`Not turned ${command === 'OnOff.off' ? 'off' : 'on'}: the switch is paused`);
+        throw new StatusResponseError('The switch is paused', Status.InvalidInState);
+      });
+    }
+    for (const command of isDimmer ? brightnessCommands : []) {
+      this.endpoint.addCommandHandler(command, () => {
+        if (!isPaused()) return;
+        this.endpoint.log.info('Brightness not changed: the switch is paused');
         throw new StatusResponseError('The switch is paused', Status.InvalidInState);
       });
     }

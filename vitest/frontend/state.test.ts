@@ -20,7 +20,7 @@ import {
 } from '../../apps/frontend/src/state.js';
 import type { GroupSettings, SwitchSettings } from '../../src/switchRules.js';
 
-const gate: SwitchSettings = { name: 'Gate', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
+const gate: SwitchSettings = { name: 'Gate', type: 'switch', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
 
 /**
  * Load switches into the page
@@ -106,7 +106,7 @@ describe('the state of the setup page', () => {
     expect([...findProblems().values()].map(getProblemField)).toEqual(['pause']);
   });
 
-  test('should tell when a sensor or a pause switch leaves Matter, and not when a group without one is deleted', () => {
+  test('should tell when a switch, a sensor or a pause switch leaves Matter, and not when a group without one is deleted', () => {
     load(
       [{ ...gate, sensor: 'motion' }],
       [
@@ -121,6 +121,11 @@ describe('the state of the setup page', () => {
     view.groups[0].pauseSwitch = true;
     view.rows[0].sensor = 'contact';
     expect(countChanges().takesDevicesAway).toBe(true);
+    view.rows[0].sensor = 'motion';
+    expect(countChanges().takesDevicesAway).toBe(false);
+    view.rows[0].type = 'dimmer';
+    expect(countChanges()).toMatchObject({ changed: 1, takesDevicesAway: true });
+    expect(toSwitch(view.rows[0]).type).toBe('dimmer');
   });
 
   test('should sort what is stored by name, and leave what is added where it is', () => {

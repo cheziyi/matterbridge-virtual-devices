@@ -21,14 +21,16 @@ describe('parseSetup', () => {
   });
 
   test('should make a switch momentary for 1 second when only its name is given', () => {
-    expect(parseSetup({ switches: [{ name: ' Doorbell ' }] }, warn).switches).toEqual([{ name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' }]);
+    expect(parseSetup({ switches: [{ name: ' Doorbell ' }] }, warn).switches).toEqual([
+      { name: 'Doorbell', type: 'switch', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' },
+    ]);
     expect(warn).not.toHaveBeenCalled();
   });
 
   test('should keep valid settings', () => {
     const switches = [
-      { name: 'Gate', autoOff: true, autoOffAfterInSeconds: 2.5, sensor: 'motion' },
-      { name: 'Guest Mode', autoOff: false, autoOffAfterInSeconds: 1, sensor: 'contact' },
+      { name: 'Gate', type: 'switch', autoOff: true, autoOffAfterInSeconds: 2.5, sensor: 'motion' },
+      { name: 'Guest Mode', type: 'dimmer', autoOff: false, autoOffAfterInSeconds: 1, sensor: 'carbonMonoxide' },
     ];
     expect(parseSetup({ switches }, warn).switches).toEqual(switches);
     expect(warn).not.toHaveBeenCalled();
@@ -37,6 +39,11 @@ describe('parseSetup', () => {
   test('should have a switch turn itself off, with a warning, when the setting is not true or false', () => {
     expect(parseSetup({ switches: [{ name: 'Gate', autoOff: 'false' }] }, warn).switches[0].autoOff).toBe(true);
     expect(warn).toHaveBeenCalledWith('The auto off setting of the switch "Gate" is not true or false: the switch turns itself off');
+  });
+
+  test('should take a type that is not known for a switch, with a warning', () => {
+    expect(parseSetup({ switches: [{ name: 'Gate', type: 'light' }] }, warn).switches[0].type).toBe('switch');
+    expect(warn).toHaveBeenCalledWith('The type of the switch "Gate" is not one of switch, dimmer: it is a switch');
   });
 
   test('should replace an auto off time that is not valid', () => {
@@ -52,7 +59,7 @@ describe('parseSetup', () => {
   test('should leave out a switch with no name, a long name or a name used before', () => {
     // 11 characters of 3 bytes each: 33 bytes.
     const switches = [null, { name: '  ' }, { name: '開'.repeat(11) }, { name: 'Gate', autoOff: false }, { name: 'Gate' }];
-    expect(parseSetup({ switches }, warn).switches).toEqual([{ name: 'Gate', autoOff: false, autoOffAfterInSeconds: 1, sensor: 'none' }]);
+    expect(parseSetup({ switches }, warn).switches).toEqual([{ name: 'Gate', type: 'switch', autoOff: false, autoOffAfterInSeconds: 1, sensor: 'none' }]);
     expect(warn).toHaveBeenCalledWith('The switch at position 1 in the configuration has no name: it is left out');
     expect(warn).toHaveBeenCalledWith('The switch at position 2 in the configuration has no name: it is left out');
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('longer than the 32 bytes'));
@@ -60,9 +67,9 @@ describe('parseSetup', () => {
   });
 
   test('should leave out a sensor that is not known or whose name is taken', () => {
-    const switches = [{ name: 'Gate', sensor: 'smoke' }, { name: 'Door', sensor: 'motion' }, { name: 'Door Sensor' }];
+    const switches = [{ name: 'Gate', sensor: 'smell' }, { name: 'Door', sensor: 'motion' }, { name: 'Door Sensor' }];
     expect(parseSetup({ switches }, warn).switches.map((config) => config.sensor)).toEqual(['none', 'none', 'none']);
-    expect(warn).toHaveBeenCalledWith('The sensor of the switch "Gate" is not one of none, motion, contact: it gets none');
+    expect(warn).toHaveBeenCalledWith('The sensor of the switch "Gate" is not one of none, motion, contact, leak, freeze, rain, smoke, carbonMonoxide: it gets none');
     expect(warn).toHaveBeenCalledWith('The sensor of the switch "Door" would be named "Door Sensor", as another device is: it is left out');
   });
 
@@ -98,8 +105,8 @@ describe('parseSetup', () => {
 
 describe('readStoredSetup', () => {
   test('should read every stored switch, with those the plugin leaves out', () => {
-    const settings = { autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
-    const switches = [{ name: 'Gate' }, { name: 'Gate' }, null, { name: 'Lamp', autoOff: 'no', autoOffAfterInSeconds: 0, sensor: 'smoke' }];
+    const settings = { type: 'switch', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
+    const switches = [{ name: 'Gate' }, { name: 'Gate' }, null, { name: 'Lamp', autoOff: 'no', autoOffAfterInSeconds: 0, sensor: 'smell' }];
     expect(readStoredSetup({ switches }).switches).toEqual([
       { ...settings, name: 'Gate' },
       { ...settings, name: 'Gate' },

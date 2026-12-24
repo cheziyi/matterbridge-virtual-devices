@@ -24,7 +24,7 @@ describe('handleSetupRequest', () => {
   });
 
   test('should store valid switches', () => {
-    const gate = { name: 'Gate', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
+    const gate = { name: 'Gate', type: 'switch', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none' };
     expect(handleSetupRequest(platform, 'POST', 'setup', { revision: 'now', groups: [{ name: 'Gates' }], switches: [gate, { name: ' Door ', group: 'Gates' }] })).toEqual({
       ok: true,
       state,

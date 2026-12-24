@@ -22,7 +22,15 @@
  */
 
 import type { SetupState } from '../../../src/setup/setupApi.js';
-import { defaultAutoOffInSeconds, findProblems as findSetupProblems, type GroupSettings, type SensorType, type Setup, type SwitchSettings } from '../../../src/switchRules.js';
+import {
+  defaultAutoOffInSeconds,
+  findProblems as findSetupProblems,
+  type GroupSettings,
+  type SensorType,
+  type Setup,
+  type SwitchSettings,
+  type SwitchType,
+} from '../../../src/switchRules.js';
 
 /** One group as it is on the page. */
 export interface GroupRow extends GroupSettings {
@@ -39,6 +47,7 @@ export interface Row {
   name: string;
   /** Whether the switch is stored under its name, which tells it apart in Matter: another name would be another device. */
   isNameFixed: boolean;
+  type: SwitchType;
   autoOff: boolean;
   /** The time as it was typed. */
   seconds: string;
@@ -55,7 +64,7 @@ export interface Changes {
   added: number;
   changed: number;
   deleted: number;
-  /** Whether a device leaves Matter: a deleted switch, and a sensor or a pause switch that is not wanted any more. */
+  /** Whether a device leaves Matter: a deleted switch, one that becomes a dimmer or back, and a sensor or a pause switch that is not wanted any more. */
   takesDevicesAway: boolean;
 }
 
@@ -79,12 +88,12 @@ let lastKey = 0;
 
 function getDevices(row: Row | GroupRow): string[] {
   if ('pauseSwitch' in row) return row.pauseSwitch ? [`pause ${row.key}`] : [];
-  return row.sensor === 'none' ? [`switch ${row.key}`] : [`switch ${row.key}`, `${row.sensor} ${row.key}`];
+  return row.sensor === 'none' ? [`${row.type} ${row.key}`] : [`${row.type} ${row.key}`, `${row.sensor} ${row.key}`];
 }
 
 function describe(row: Row | GroupRow): string {
   if ('pauseSwitch' in row) return JSON.stringify([row.name.trim(), row.pauseSwitch]);
-  return JSON.stringify([row.name.trim(), row.autoOff, row.autoOff ? parseSeconds(row.seconds) : 0, row.sensor, row.group]);
+  return JSON.stringify([row.name.trim(), row.type, row.autoOff, row.autoOff ? parseSeconds(row.seconds) : 0, row.sensor, row.group]);
 }
 
 /**
@@ -100,12 +109,12 @@ function parseSeconds(text: string): number {
 /**
  * Create a row for a new switch
  *
- * @param {Partial<Row>} [settings] What it has besides a time of 1 second and no sensor.
+ * @param {Partial<Row>} [settings] What it has besides being an ordinary switch, with a time of 1 second and no sensor.
  * @returns {Row} The row.
  */
 export function createRow(settings: Partial<Omit<Row, 'key'>> = {}): Row {
   lastKey += 1;
-  return { name: '', isNameFixed: false, autoOff: true, seconds: String(defaultAutoOffInSeconds), sensor: 'none', ...settings, key: lastKey };
+  return { name: '', isNameFixed: false, type: 'switch', autoOff: true, seconds: String(defaultAutoOffInSeconds), sensor: 'none', ...settings, key: lastKey };
 }
 
 /**
@@ -168,6 +177,7 @@ export function toSwitch(row: Row): SwitchSettings {
   const group = view.groups.find(({ key }) => key === row.group);
   return {
     name: row.name.trim(),
+    type: row.type,
     autoOff: row.autoOff,
     autoOffAfterInSeconds: !row.autoOff && Number.isNaN(seconds) ? defaultAutoOffInSeconds : seconds,
     sensor: row.sensor,

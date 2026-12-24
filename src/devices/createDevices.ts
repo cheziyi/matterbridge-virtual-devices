@@ -60,6 +60,7 @@ export function createDevices(setup: Setup, vendorId: number, ids: EndpointIds):
   const switches = setup.switches.flatMap((config) => {
     const pauseSwitch = config.group === undefined ? undefined : pauseSwitches.get(config.group);
     const virtualSwitch = new VirtualSwitch(config, vendorId, ids, () => pauseSwitch?.isPaused() === true);
+    // The sensor keeps its serial number when a switch becomes a dimmer: it is still the same sensor.
     return [...createLinkedSensor(virtualSwitch, config, getSwitchSerial(config.name), vendorId, ids), virtualSwitch];
   });
   return [...pauseSwitches.values(), ...switches];

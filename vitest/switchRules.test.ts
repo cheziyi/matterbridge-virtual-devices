@@ -13,7 +13,7 @@ import { findProblems, getPauseSwitchName, getSensorName, type SwitchSettings } 
  * @returns {SwitchSettings} The switch.
  */
 function createSettings(settings: Partial<SwitchSettings> = {}): SwitchSettings {
-  return { name: 'Gate', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none', ...settings };
+  return { name: 'Gate', type: 'switch', autoOff: true, autoOffAfterInSeconds: 1, sensor: 'none', ...settings };
 }
 
 describe('findProblems', () => {
