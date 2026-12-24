@@ -1,6 +1,6 @@
 /**
  * @file src/devices/virtualPauseSwitch.ts
- * @description This file contains the switch that pauses a group of virtual switches.
+ * @description This file contains the switch that pauses a group of virtual switches and dimmers.
  * @author Calvin Che
  * @created 2026-12-24
  * @version 1.0.0

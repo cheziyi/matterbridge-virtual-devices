@@ -26,6 +26,7 @@ import { isValidArray, isValidBoolean, isValidNumber, isValidObject, isValidStri
 
 import {
   defaultAutoOffInSeconds,
+  type DimmerSettings,
   getByteLength,
   getPauseSwitchName,
   type GroupSettings,
@@ -43,6 +44,8 @@ import {
 export type VirtualDevicesPlatformConfig = BasePlatformConfig & {
   /** Each a `SwitchSettings`, or what an edit by hand left there: see `parseSetup`. */
   switches?: unknown[];
+  /** Each a `DimmerSettings`, likewise. Left out without any. */
+  dimmers?: unknown[];
   /** Each a `GroupSettings`, likewise. Left out without any. */
   groups?: unknown[];
 };
@@ -118,13 +121,13 @@ function readName(value: unknown): string {
 }
 
 /**
- * Read the name of a switch or a group, and claim it
+ * Read the name of a switch, a dimmer or a group, and claim it
  *
  * Edge cases:
  *  - no name, a name longer than 32 bytes or a name another one has -> undefined, with a warning
  *
  * @param {unknown} value The configured value.
- * @param {string} kind What has the name, `switch` or `group`, for the warnings.
+ * @param {string} kind What has the name, `switch`, `dimmer` or `group`, for the warnings.
  * @param {number} position Its place in its list, from 1, for the warning of one without a name.
  * @param {Set<string>} names The names so far, which the name is added to.
  * @param {(message: string) => void} warn Reports one to leave out.
@@ -137,7 +140,8 @@ function claimName(value: unknown, kind: string, position: number, names: Set<st
   } else if (getByteLength(name) > maxNameLengthInBytes) {
     warn(`The name of the ${kind} "${name}" is longer than the ${maxNameLengthInBytes} bytes Matter takes: it is left out`);
   } else if (names.has(name)) {
-    warn(`More than one ${kind} is named "${name}": only the first one is used`);
+    // The switches and the dimmers share their names.
+    warn(`More than one ${kind === 'group' ? kind : 'switch or dimmer'} is named "${name}": only the first one is used`);
   } else {
     names.add(name);
     return name;
@@ -174,10 +178,28 @@ function readGroup(entry: Record<string, unknown>, name: string, warn?: (message
 }
 
 /**
- * Read the settings of a switch
+ * Read which group a switch or a dimmer is in
  *
  * Edge cases:
- *  - a group that is not there -> no group, with a warning
+ *  - left out -> none
+ *  - a group that is not there -> none, with a warning
+ *
+ * @param {unknown} value The configured value.
+ * @param {string} device What it is and its name, such as `switch "Gate"`, for the warning.
+ * @param {readonly GroupSettings[]} groups The groups.
+ * @param {(message: string) => void} [warn] Reports a value that was left out.
+ * @returns {{ group?: string }} The setting, empty for no group.
+ */
+function readGroupOf(value: unknown, device: string, groups: readonly GroupSettings[], warn?: (message: string) => void): { group?: string } {
+  if (value === undefined) return {};
+  const group = readName(value);
+  if (group !== '' && groups.some((other) => other.name === group)) return { group };
+  warn?.(`The group of the ${device} is not one of the groups: it is in none`);
+  return {};
+}
+
+/**
+ * Read the settings of a switch
  *
  * @param {Record<string, unknown>} entry The configured switch.
  * @param {string} name Its name.
@@ -186,48 +208,62 @@ function readGroup(entry: Record<string, unknown>, name: string, warn?: (message
  * @returns {SwitchSettings} The switch.
  */
 function readSwitch(entry: Record<string, unknown>, name: string, groups: readonly GroupSettings[], warn?: (message: string) => void): SwitchSettings {
-  const settings: SwitchSettings = {
+  return {
     name,
     autoOff: parseAutoOff(entry.autoOff, name, warn),
     autoOffAfterInSeconds: parseAutoOffTime(entry.autoOffAfterInSeconds, name, warn),
     sensor: parseSensorType(entry.sensor, name, warn),
+    ...readGroupOf(entry.group, `switch "${name}"`, groups, warn),
   };
-  if (entry.group === undefined) return settings;
-  const group = readName(entry.group);
-  if (group !== '' && groups.some((other) => other.name === group)) return { ...settings, group };
-  warn?.(`The group of the switch "${name}" is not one of the groups: the switch is in none`);
-  return settings;
 }
 
 /**
- * Read the stored groups and switches for the setup page, with those the plugin leaves out, so that they can be corrected
+ * Read the settings of a dimmer
  *
- * @param {{ groups?: unknown; switches?: unknown }} config The configuration.
- * @returns {Setup} The groups and the switches, in the configured order. A setting that is not valid has the value the plugin uses for it.
+ * @param {Record<string, unknown>} entry The configured dimmer.
+ * @param {string} name Its name.
+ * @param {readonly GroupSettings[]} groups The groups.
+ * @param {(message: string) => void} [warn] Reports a value that was replaced.
+ * @returns {DimmerSettings} The dimmer.
  */
-export function readStoredSetup(config: { groups?: unknown; switches?: unknown }): Setup {
-  const groups = readEntries(config.groups).map((entry) => readGroup(entry, readName(entry.name)));
-  return { groups, switches: readEntries(config.switches).map((entry) => readSwitch(entry, readName(entry.name), groups)) };
+function readDimmer(entry: Record<string, unknown>, name: string, groups: readonly GroupSettings[], warn?: (message: string) => void): DimmerSettings {
+  return { name, ...readGroupOf(entry.group, `dimmer "${name}"`, groups, warn) };
 }
 
 /**
- * Read the groups and the switches from the configuration
+ * Read the stored groups, switches and dimmers for the setup page, with those the plugin leaves out, so that they can be corrected
  *
- * Every device needs a name of its own. The switches claim theirs first, then the switches that pause the groups and
- * then the sensors, so that a device the user named goes before one named after another.
+ * @param {{ groups?: unknown; switches?: unknown; dimmers?: unknown }} config The configuration.
+ * @returns {Setup} The groups, the switches and the dimmers, in the configured order. A setting that is not valid has the value the plugin uses for it.
+ */
+export function readStoredSetup(config: { groups?: unknown; switches?: unknown; dimmers?: unknown }): Setup {
+  const groups = readEntries(config.groups).map((entry) => readGroup(entry, readName(entry.name)));
+  return {
+    groups,
+    switches: readEntries(config.switches).map((entry) => readSwitch(entry, readName(entry.name), groups)),
+    dimmers: readEntries(config.dimmers).map((entry) => readDimmer(entry, readName(entry.name), groups)),
+  };
+}
+
+/**
+ * Read the groups, the switches and the dimmers from the configuration
+ *
+ * Every device needs a name of its own. The switches claim theirs first, then the dimmers, then the switches that pause
+ * the groups and then the sensors, so that a device the user named goes before one named after another.
  *
  * Edge cases:
  *  - no list -> none of that kind
- *  - a group or a switch without a valid name of its own -> left out, with a warning: see `claimName`
+ *  - a group, a switch or a dimmer without a valid name of its own -> left out, with a warning: see `claimName`
  *  - a pause switch or a sensor whose name another device has -> left out, with a warning
  *
- * @param {{ groups?: unknown; switches?: unknown }} config The configuration.
+ * @param {{ groups?: unknown; switches?: unknown; dimmers?: unknown }} config The configuration.
  * @param {(message: string) => void} warn Reports each one left out and each value replaced.
- * @returns {Setup} The valid groups and switches, in the configured order.
+ * @returns {Setup} The valid groups, switches and dimmers, in the configured order.
  */
-export function parseSetup(config: { groups?: unknown; switches?: unknown }, warn: (message: string) => void): Setup {
+export function parseSetup(config: { groups?: unknown; switches?: unknown; dimmers?: unknown }, warn: (message: string) => void): Setup {
   if (config.groups !== undefined && !isValidArray(config.groups)) warn('The groups in the configuration are not a list: there is no group');
   if (config.switches !== undefined && !isValidArray(config.switches)) warn('The switches in the configuration are not a list: no switch is created');
+  if (config.dimmers !== undefined && !isValidArray(config.dimmers)) warn('The dimmers in the configuration are not a list: no dimmer is created');
   const groupNames = new Set<string>();
   const groups = readEntries(config.groups).flatMap((entry, index) => {
     const name = claimName(entry.name, 'group', index + 1, groupNames, warn);
@@ -237,6 +273,10 @@ export function parseSetup(config: { groups?: unknown; switches?: unknown }, war
   const switches = readEntries(config.switches).flatMap((entry, index) => {
     const name = claimName(entry.name, 'switch', index + 1, deviceNames, warn);
     return name === undefined ? [] : [readSwitch(entry, name, groups, warn)];
+  });
+  const dimmers = readEntries(config.dimmers).flatMap((entry, index) => {
+    const name = claimName(entry.name, 'dimmer', index + 1, deviceNames, warn);
+    return name === undefined ? [] : [readDimmer(entry, name, groups, warn)];
   });
   const claimLinkedName = (owner: string, name: string): boolean => {
     const isFree = !deviceNames.has(name);
@@ -250,5 +290,5 @@ export function parseSetup(config: { groups?: unknown; switches?: unknown }, war
   for (const config of switches) {
     if (config.sensor !== 'none' && !claimLinkedName(`sensor of the switch "${config.name}"`, getSensorName(config.name))) config.sensor = 'none';
   }
-  return { groups, switches };
+  return { groups, switches, dimmers };
 }

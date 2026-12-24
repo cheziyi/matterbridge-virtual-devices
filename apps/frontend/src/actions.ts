@@ -23,29 +23,45 @@
 
 import { api } from './api.js';
 import { focusField, render } from './render.js';
-import { createGroup, createRow, findProblems, getNextName, getProblemField, getShownRows, type GroupRow, type Row, showStored, toSetup, view } from './state.js';
+import {
+  createDimmer,
+  createGroup,
+  createRow,
+  type DimmerRow,
+  findProblems,
+  getNextName,
+  getProblemField,
+  getShownRows,
+  isFromOldPlugin,
+  type GroupRow,
+  type Row,
+  showStored,
+  toSetup,
+  view,
+} from './state.js';
 
 /**
- * Load the stored switches, which drops every change
+ * Load the stored setup, which drops every change
  *
  * @returns {Promise<void>} Resolves when they are shown, or the problem is.
  */
-export async function loadSwitches(): Promise<void> {
+export async function loadSetup(): Promise<void> {
   view.isBusy = true;
   render();
   const reply = await api('GET setup');
   view.isBusy = false;
   view.error = reply.ok ? '' : reply.error;
-  if (reply.ok) showStored(reply.state);
+  if (reply.ok && isFromOldPlugin(reply.state)) view.error = 'The plugin was updated. Restart Matterbridge to finish the update, then try again.';
+  else if (reply.ok) showStored(reply.state);
   render();
 }
 
 /**
- * Save all the switches
+ * Save all the groups, switches and dimmers
  *
  * @returns {Promise<void>} Resolves when they are saved, or the problem is shown.
  */
-export async function saveSwitches(): Promise<void> {
+export async function saveSetup(): Promise<void> {
   if (view.setup === undefined || view.isBusy || findProblems().size > 0) return;
   view.isBusy = true;
   render();
@@ -59,13 +75,13 @@ export async function saveSwitches(): Promise<void> {
 }
 
 /**
- * Drop every change that is not saved, and load the switches again: they may have changed somewhere else
+ * Drop every change that is not saved, and load the setup again: it may have changed somewhere else
  *
  * @returns {Promise<void>} Resolves when they are shown, or the problem is.
  */
 export async function discardChanges(): Promise<void> {
   if (view.setup !== undefined) showStored(view.setup);
-  await loadSwitches();
+  await loadSetup();
 }
 
 /**
@@ -112,6 +128,30 @@ export function deleteSwitch(row: Row): void {
 }
 
 /**
+ * Add a dimmer at the end of the dimmers, and go to its name
+ *
+ * @returns {void}
+ */
+export function addDimmer(): void {
+  const dimmer = createDimmer();
+  view.dimmers.push(dimmer);
+  render();
+  focusField(dimmer.key);
+}
+
+/**
+ * Take a dimmer out of the list
+ *
+ * @param {DimmerRow} dimmer The dimmer.
+ * @returns {void}
+ */
+export function deleteDimmer(dimmer: DimmerRow): void {
+  view.dimmers = view.dimmers.filter((other) => other !== dimmer);
+  render();
+  document.getElementById('add-dimmer')?.focus();
+}
+
+/**
  * Add a group at the end of the groups, and go to its name
  *
  * @returns {void}
@@ -124,14 +164,14 @@ export function addGroup(): void {
 }
 
 /**
- * Take a group away, which leaves its switches in none
+ * Take a group away, which leaves its switches and dimmers in none
  *
  * @param {GroupRow} group The group.
  * @returns {void}
  */
 export function deleteGroup(group: GroupRow): void {
   view.groups = view.groups.filter((other) => other !== group);
-  for (const row of view.rows) if (row.group === group.key) row.group = undefined;
+  for (const row of [...view.rows, ...view.dimmers]) if (row.group === group.key) row.group = undefined;
   render();
   document.getElementById('add-group')?.focus();
 }
@@ -167,7 +207,7 @@ export function addSeveral(): void {
 }
 
 /**
- * Go to the first switch that is not valid
+ * Go to the first group, switch or dimmer that is not valid
  *
  * @returns {void}
  */

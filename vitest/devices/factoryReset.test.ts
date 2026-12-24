@@ -10,7 +10,7 @@
  * The node is reset to factory defaults, so they have a server node of their own.
  */
 
-import { OccupancySensing, OnOff } from 'matterbridge/matter/clusters';
+import { LevelControl, OccupancySensing, OnOff } from 'matterbridge/matter/clusters';
 import { addDevice, aggregator, createServerNode, createTestEnvironment, server, setupTest, startServerNode, stopServerNode } from 'matterbridge/test-utils/vitest';
 
 import { createDevices } from '../../src/devices/createDevices.js';
@@ -22,6 +22,7 @@ await setupTest('VirtualFactoryReset', false);
 describe('virtual devices when the Matter node is reset to factory defaults', () => {
   let sensor: VirtualDevice;
   let virtualSwitch: VirtualDevice;
+  let dimmer: VirtualDevice;
 
   /**
    * Tell whether the switch is on
@@ -45,12 +46,12 @@ describe('virtual devices when the Matter node is reset to factory defaults', ()
     await createTestEnvironment();
     await createServerNode(6320);
     await startServerNode();
-    [sensor, virtualSwitch] = createDevices(
-      { groups: [], switches: [{ name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 0.3, sensor: 'motion' }] },
+    [sensor, virtualSwitch, dimmer] = createDevices(
+      { groups: [], switches: [{ name: 'Doorbell', autoOff: true, autoOffAfterInSeconds: 0.3, sensor: 'motion' }], dimmers: [{ name: 'Evening Level' }] },
       0xfff1,
       new EndpointIds(),
     );
-    for (const { endpoint } of [sensor, virtualSwitch]) expect(await addDevice(aggregator, endpoint)).toBe(true);
+    for (const { endpoint } of [sensor, virtualSwitch, dimmer]) expect(await addDevice(aggregator, endpoint)).toBe(true);
   });
 
   afterAll(async () => {
@@ -72,5 +73,15 @@ describe('virtual devices when the Matter node is reset to factory defaults', ()
     // Each change is heard once: a reset leaves no subscription behind twice.
     expect(info.mock.calls.filter(([message]) => message === 'Turned on')).toHaveLength(1);
     info.mockRestore();
+  });
+
+  test('should put a dimmer back to off and full brightness, and still hear it', async () => {
+    await dimmer.endpoint.invokeBehaviorCommand(LevelControl, 'moveToLevelWithOnOff', { level: 60, transitionTime: 0, optionsMask: {}, optionsOverride: {} });
+    await server.erase();
+    await vi.waitFor(() => expect(server.lifecycle.isOnline).toBe(true), { timeout: 5000 });
+    expect([dimmer.endpoint.getAttribute(OnOff, 'onOff'), dimmer.endpoint.getAttribute(LevelControl, 'currentLevel')]).toEqual([false, 254]);
+    const info = vi.spyOn(dimmer.endpoint.log, 'info');
+    await dimmer.endpoint.invokeBehaviorCommand(OnOff, 'on');
+    await vi.waitFor(() => expect(info.mock.calls.filter(([message]) => message === 'Turned on')).toHaveLength(1));
   });
 });

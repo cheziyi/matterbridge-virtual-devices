@@ -23,22 +23,33 @@
 
 import type { SensorType } from '../../../src/switchRules.js';
 import {
+  addDimmer,
   addGroup,
   addSeveral,
   addSwitch,
+  deleteDimmer,
   deleteGroup,
   deleteSwitch,
   discardChanges,
   duplicateSwitch,
-  loadSwitches,
-  saveSwitches,
+  loadSetup,
+  saveSetup,
   showFirstProblem,
   toggleSeveral,
 } from './actions.js';
 import { type Child, h } from './dom.js';
-import { countChanges, findProblems, getProblemField, getShownRows, type GroupRow, hasChanges, type Row, view } from './state.js';
+import { type AnyRow, countChanges, type DimmerRow, findProblems, getAllRows, getProblemField, getShownRows, type GroupRow, hasChanges, type Row, view } from './state.js';
 
-const sensorNames: Record<SensorType, string> = { none: 'No sensor', motion: 'Motion sensor', contact: 'Contact sensor' };
+const sensorNames: Record<SensorType, string> = {
+  none: 'No sensor',
+  motion: 'Motion sensor',
+  contact: 'Contact sensor',
+  leak: 'Leak sensor',
+  freeze: 'Freeze sensor',
+  rain: 'Rain sensor',
+  smoke: 'Smoke alarm',
+  carbonMonoxide: 'CO alarm',
+};
 
 function button(label: string, onclick: () => void, kind: 'primary' | 'quiet' = 'quiet', props: Record<string, unknown> = {}): HTMLButtonElement {
   return h('button', { type: 'button', class: `button ${kind}`, onclick, disabled: view.isBusy, ...props }, label);
@@ -58,7 +69,7 @@ function changesText(): string {
  */
 function refresh(): void {
   const problems = findProblems();
-  for (const row of [...view.groups, ...view.rows]) {
+  for (const row of getAllRows()) {
     const problem = problems.get(row.key) ?? '';
     const text = document.getElementById(`problem-${row.key}`);
     if (text !== null && text.textContent !== problem) text.textContent = problem;
@@ -75,7 +86,7 @@ function groupLabel(name: string): string {
   return name.trim() === '' ? 'New group' : name.trim();
 }
 
-function nameField(row: Row | GroupRow): HTMLElement {
+function nameField(row: AnyRow): HTMLElement {
   if (row.isNameFixed) return h('span', { class: 'name fixed' }, row.name);
   return h('input', {
     'type': 'text',
@@ -94,7 +105,7 @@ function nameField(row: Row | GroupRow): HTMLElement {
   });
 }
 
-function groupSelect(row: Row, label: string): HTMLElement {
+function groupSelect(row: Row | DimmerRow, label: string): HTMLElement {
   return h(
     'select',
     {
@@ -142,10 +153,35 @@ function groupRow(group: GroupRow): HTMLElement {
 function groupList(): HTMLElement {
   return h(
     'section',
-    { class: 'groups' },
+    { class: 'compact' },
     h('div', { class: 'heading' }, h('h2', {}, 'Groups'), button('Add a group', addGroup, 'quiet', { id: 'add-group' })),
-    h('p', { class: 'help' }, 'A group can have a pause switch, which is one more switch in your Matter apps. While it is on, nothing turns the switches of the group on or off.'),
+    h(
+      'p',
+      { class: 'help' },
+      'A group can have a pause switch, which is one more switch in your Matter apps. While it is on, nothing changes the switches and the dimmers of the group.',
+    ),
     view.groups.length > 0 ? h('ul', {}, ...view.groups.map(groupRow)) : null,
+  );
+}
+
+function dimmerRow(dimmer: DimmerRow): HTMLElement {
+  const label = dimmer.name === '' ? 'new dimmer' : dimmer.name;
+  return h(
+    'li',
+    {},
+    h('div', { class: 'name-cell' }, nameField(dimmer), h('p', { id: `problem-${dimmer.key}`, class: 'row-problem problem-text' })),
+    view.groups.length > 0 ? groupSelect(dimmer, label) : null,
+    button('Delete', () => deleteDimmer(dimmer), 'quiet', { 'aria-label': `Delete ${label}` }),
+  );
+}
+
+function dimmerList(): HTMLElement {
+  return h(
+    'section',
+    { class: 'compact' },
+    h('div', { class: 'heading' }, h('h2', {}, 'Dimmers'), button('Add a dimmer', addDimmer, 'quiet', { id: 'add-dimmer' })),
+    h('p', { class: 'help' }, 'A dimmer is a light in your Matter apps that keeps the brightness you set, for automations that need more than on or off.'),
+    view.dimmers.length > 0 ? h('ul', {}, ...view.dimmers.map(dimmerRow)) : null,
   );
 }
 
@@ -260,7 +296,7 @@ function severalForm(): HTMLElement {
         view.several = (event.target as HTMLTextAreaElement).value;
       },
     }),
-    h('p', { class: 'help' }, 'Each turns off after 1 second and has no sensor, until you change it in the list.'),
+    h('p', { class: 'help' }, 'Each is a switch that turns off after 1 second and has no sensor, until you change it in the list.'),
     h(
       'div',
       { class: 'actions' },
@@ -288,7 +324,7 @@ function saveBar(): HTMLElement {
       { class: 'actions' },
       problems > 0 ? button('Show', showFirstProblem) : null,
       hasChanges() ? button('Discard', () => void discardChanges()) : null,
-      button(view.isBusy ? 'Saving…' : 'Save', () => void saveSwitches(), 'primary', { disabled: view.isBusy || problems > 0 || !hasChanges() }),
+      button(view.isBusy ? 'Saving…' : 'Save', () => void saveSetup(), 'primary', { disabled: view.isBusy || problems > 0 || !hasChanges() }),
     ),
   );
 }
@@ -302,7 +338,7 @@ export function drawPage(): Child[] {
   const error = view.error === '' ? null : h('p', { id: 'outcome', class: 'notice problem', role: 'alert', tabindex: '-1' }, view.error);
   if (view.setup === undefined) {
     const loading = h('p', { class: 'notice', role: 'status' }, h('span', { class: 'spinner' }), 'Loading…');
-    return [h('h1', {}, 'Virtual switches'), view.isBusy ? loading : error, view.isBusy ? null : button('Try again', () => void loadSwitches(), 'primary')];
+    return [h('h1', {}, 'Virtual devices'), view.isBusy ? loading : error, view.isBusy ? null : button('Try again', () => void loadSetup(), 'primary')];
   }
   const restart = view.setup.needsRestart
     ? h('p', { id: 'outcome', class: 'notice', role: 'status', tabindex: '-1' }, 'Saved. Restart Matterbridge to bring the changes to your Matter apps.')
@@ -310,8 +346,9 @@ export function drawPage(): Child[] {
   // What is wrong is filled in once the rows are on the page.
   queueMicrotask(refresh);
   return [
-    h('h1', {}, 'Virtual switches'),
+    h('h1', {}, 'Virtual devices'),
     groupList(),
+    dimmerList(),
     h(
       'section',
       {},
@@ -326,7 +363,11 @@ export function drawPage(): Child[] {
           button('Add a switch', addSwitch, 'primary'),
         ),
       ),
-      h('p', { class: 'help' }, 'A linked sensor is one more device in your Matter apps. While the switch is on, it detects motion or is open, which can start an automation.'),
+      h(
+        'p',
+        { class: 'help' },
+        'A linked sensor is one more device in your Matter apps. While the switch is on, it detects something, which can start an automation. Your apps take a smoke or CO alarm for a real one.',
+      ),
     ),
     view.isAddingSeveral ? severalForm() : null,
     view.rows.length > 0

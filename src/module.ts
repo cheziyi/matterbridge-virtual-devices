@@ -58,11 +58,11 @@ export default function initializePlugin(matterbridge: PlatformMatterbridge, log
 
 /** The platform: it creates a Matter device for each virtual device of the configuration. */
 export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implements SetupPlatform {
-  /** The groups and the switches the running devices were created from. */
+  /** The groups, the switches and the dimmers the running devices were created from. */
   private readonly setup: Setup;
   private devices: VirtualDevice[] = [];
-  /** The groups and the switches as they are stored, which the setup page changes: see `onConfigChanged`. */
-  private stored: { groups: PlatformConfig[string]; switches: PlatformConfig[string] };
+  /** The groups, the switches and the dimmers as they are stored, which the setup page changes: see `onConfigChanged`. */
+  private stored: { groups: PlatformConfig[string]; switches: PlatformConfig[string]; dimmers: PlatformConfig[string] };
 
   constructor(matterbridge: PlatformMatterbridge, log: AnsiLogger, config: VirtualDevicesPlatformConfig) {
     // Always call super(matterbridge, log, config)
@@ -77,7 +77,7 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
 
     this.log.info(`Initializing platform ${this.config.name}...`);
     this.setup = parseSetup(config, (message) => this.log.warn(message));
-    this.stored = { groups: config.groups, switches: config.switches };
+    this.stored = { groups: config.groups, switches: config.switches, dimmers: config.dimmers };
     this.log.info(`Platform ${this.config.name} initialized successfully`);
   }
 
@@ -89,7 +89,7 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
     const ids = new EndpointIds(await this.context?.get(endpointIdsKey));
     this.devices = createDevices(this.setup, this.matterbridge.aggregatorVendorId, ids);
     await this.context?.set(endpointIdsKey, ids.toStore());
-    if (this.devices.length === 0) this.log.warn('No virtual devices to create: add a switch in the setup page of the plugin');
+    if (this.devices.length === 0) this.log.warn('No virtual devices to create: add a switch or a dimmer in the setup page of the plugin');
     for (const device of this.devices) await this.registerDevice(device.endpoint);
     // Before Matter is running: it does not store what a sensor detects, and Matterbridge calls onConfigure half a minute
     // later. Until then the sensor of a switch that is on would detect nothing, and trip again at every restart.
@@ -108,7 +108,7 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
   }
 
   /**
-   * Take over a configuration Matterbridge stored, with the groups and the switches as they are
+   * Take over a configuration Matterbridge stored, with the groups, the switches and the dimmers as they are
    *
    * They are changed in the setup page alone, and the config editor does not list them. The editor still sends back the
    * whole configuration it loaded with its page: saved after the setup page changed them meanwhile, it holds those of
@@ -119,8 +119,8 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
    */
   // oxlint-disable-next-line typescript/require-await
   override async onConfigChanged(config: PlatformConfig): Promise<void> {
-    const { groups, switches } = config;
-    if (JSON.stringify({ groups, switches }) !== JSON.stringify(this.stored)) this.store(this.stored);
+    const { groups, switches, dimmers } = config;
+    if (JSON.stringify({ groups, switches, dimmers }) !== JSON.stringify(this.stored)) this.store(this.stored);
   }
 
   /**
@@ -138,9 +138,9 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
   }
 
   /**
-   * Describe the stored groups and switches for the setup page
+   * Describe the stored groups, switches and dimmers for the setup page
    *
-   * @returns {SetupState} The groups and the switches, and whether they wait for a restart.
+   * @returns {SetupState} The groups, the switches and the dimmers, and whether they wait for a restart.
    */
   getSetupState(): SetupState {
     const stored = parseSetup(this.stored, (message) => this.log.debug(message));
@@ -152,18 +152,18 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
   }
 
   /**
-   * Store the groups and the switches of the setup page, for the next start of Matterbridge
+   * Store the groups, the switches and the dimmers of the setup page, for the next start of Matterbridge
    *
    * The running devices are left alone: Matter apps take a device that goes and comes back meanwhile for a new one.
    *
-   * @param {Setup} setup All the groups and the switches, each valid.
+   * @param {Setup} setup All the groups, the switches and the dimmers, each valid.
    * @returns {void}
    */
-  saveSetup({ groups, switches }: Setup): void {
-    // Without groups, the configuration stays as it was before there were any.
-    this.store({ groups: groups.length > 0 ? groups : undefined, switches });
+  saveSetup({ groups, switches, dimmers }: Setup): void {
+    // Without groups or dimmers, the configuration stays as it was before there were any.
+    this.store({ groups: groups.length > 0 ? groups : undefined, switches, dimmers: dimmers.length > 0 ? dimmers : undefined });
     const { needsRestart } = this.getSetupState();
-    this.log.notice(`Saved ${switches.length} switches${needsRestart ? ': restart Matterbridge to apply the changes' : ''}`);
+    this.log.notice(`Saved ${switches.length} switches and ${dimmers.length} dimmers${needsRestart ? ': restart Matterbridge to apply the changes' : ''}`);
     if (needsRestart) this.wssSendRestartRequired();
   }
 
@@ -172,6 +172,8 @@ export class VirtualDevicesPlatform extends MatterbridgeDynamicPlatform implemen
     this.config.switches = stored.switches;
     if (stored.groups === undefined) delete this.config.groups;
     else this.config.groups = stored.groups;
+    if (stored.dimmers === undefined) delete this.config.dimmers;
+    else this.config.dimmers = stored.dimmers;
     this.saveConfig(this.config);
   }
 

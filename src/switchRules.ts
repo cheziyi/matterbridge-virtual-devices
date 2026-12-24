@@ -1,6 +1,6 @@
 /**
  * @file src/switchRules.ts
- * @description This file contains what a valid switch is, for the plugin and for the setup page. It runs in Node.js and in the browser, so it imports nothing.
+ * @description This file contains what a valid switch, dimmer or group is, for the plugin and for the setup page. It runs in Node.js and in the browser, so it imports nothing.
  * @author Calvin Che
  * @created 2026-12-23
  * @version 1.0.0
@@ -33,8 +33,8 @@ export const minAutoOffInSeconds = 0.1;
 /** The longest time a switch can stay on, in seconds: one day. */
 export const maxAutoOffInSeconds = 86_400;
 
-/** The sensors a switch can have: none, a motion sensor or a contact sensor. */
-export const sensorTypes = ['none', 'motion', 'contact'] as const;
+/** The sensors a switch can have, or none. */
+export const sensorTypes = ['none', 'motion', 'contact', 'leak', 'freeze', 'rain', 'smoke', 'carbonMonoxide'] as const;
 
 /** The sensor of a switch. */
 export type SensorType = (typeof sensorTypes)[number];
@@ -59,11 +59,19 @@ export interface SwitchSettings {
   group?: string;
 }
 
-/** What the user sets of a group of switches. A group is no device: what it adds to Matter is set by a field of its own. */
+/** What the user sets of a dimmer. Its brightness is set in the Matter apps, and Matter keeps it. */
+export interface DimmerSettings {
+  /** The name of the dimmer in the Matter apps. */
+  name: string;
+  /** The name of the group the dimmer is in. Left out for a dimmer in no group. */
+  group?: string;
+}
+
+/** What the user sets of a group of switches and dimmers. A group is no device: what it adds to Matter is set by a field of its own. */
 export interface GroupSettings {
   /** The name of the group. */
   name: string;
-  /** Whether the group has a switch in Matter that pauses the switches in it: while it is on, they stay as they are. */
+  /** Whether the group has a switch in Matter that pauses the switches and the dimmers in it: while it is on, they stay as they are. */
   pauseSwitch: boolean;
 }
 
@@ -71,6 +79,7 @@ export interface GroupSettings {
 export interface Setup {
   groups: GroupSettings[];
   switches: SwitchSettings[];
+  dimmers: DimmerSettings[];
 }
 
 /**
@@ -148,15 +157,15 @@ function findTimeProblem(settings: SwitchSettings): string | undefined {
 }
 
 /**
- * Tell what is wrong with each group and each switch
+ * Tell what is wrong with each group, switch and dimmer
  *
- * Every device needs a name of its own. The switches go first, then the switches that pause the groups and then the
- * sensors, which are named after the others. A group is no device, so it can have the name of one.
+ * Every device needs a name of its own. The switches go first, then the dimmers, then the switches that pause
+ * the groups and then the sensors, which are named after the others. A group is no device, so it can have the name of one.
  *
- * @param {Setup} setup The groups and the switches.
- * @returns {{ groups: (string | undefined)[]; switches: (string | undefined)[] }} What is wrong with each, in the same order: undefined for a valid one.
+ * @param {Setup} setup The groups, the switches and the dimmers.
+ * @returns {{ groups: (string | undefined)[]; switches: (string | undefined)[]; dimmers: (string | undefined)[] }} What is wrong with each, in the same order: undefined for a valid one.
  */
-export function findProblems(setup: Setup): { groups: (string | undefined)[]; switches: (string | undefined)[] } {
+export function findProblems(setup: Setup): { groups: (string | undefined)[]; switches: (string | undefined)[]; dimmers: (string | undefined)[] } {
   const groupNames = new Set<string>();
   const deviceNames = new Set<string>();
   const claimLinkedName = (kind: string, name: string): string | undefined => {
@@ -164,12 +173,14 @@ export function findProblems(setup: Setup): { groups: (string | undefined)[]; sw
     deviceNames.add(name);
     return problem;
   };
-  const switches = setup.switches.map((settings) => {
+  const claimDeviceName = (settings: { name: string }, otherProblem?: string): string | undefined => {
     const name = settings.name.trim();
-    const problem = findNameProblem(name) ?? findTimeProblem(settings) ?? (deviceNames.has(name) ? 'Another switch has this name' : undefined);
+    const problem = findNameProblem(name) ?? otherProblem ?? (deviceNames.has(name) ? 'Another switch or dimmer has this name' : undefined);
     if (name !== '') deviceNames.add(name);
     return problem;
-  });
+  };
+  const switches = setup.switches.map((settings) => claimDeviceName(settings, findTimeProblem(settings)));
+  const dimmers = setup.dimmers.map((settings) => claimDeviceName(settings));
   const groups = setup.groups.map((settings) => {
     const name = settings.name.trim();
     const problem = findNameProblem(name) ?? (groupNames.has(name) ? 'Another group has this name' : undefined);
@@ -178,6 +189,7 @@ export function findProblems(setup: Setup): { groups: (string | undefined)[]; sw
   });
   return {
     groups,
+    dimmers,
     switches: setup.switches.map((settings, index) => switches[index] ?? (settings.sensor === 'none' ? undefined : claimLinkedName('sensor', getSensorName(settings.name.trim())))),
   };
 }

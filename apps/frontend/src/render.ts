@@ -51,7 +51,7 @@ export function render(): void {
 }
 
 /**
- * Go to a field of a group or a switch, with its text selected
+ * Go to a field of a group, a switch or a dimmer, with its text selected
  *
  * @param {number} key The key of its row.
  * @param {Field} [field] The field.
